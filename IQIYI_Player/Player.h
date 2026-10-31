@@ -15,6 +15,9 @@ public:
     Player(QWidget *parent = nullptr);
     ~Player();
 
+private:
+    void InitUI();
+
 protected:
     void mousePressEvent(QMouseEvent* event);
     void mouseMoveEvent(QMouseEvent* event);

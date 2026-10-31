@@ -3,8 +3,7 @@
 Player::Player(QWidget *parent) : QMainWindow(parent)
 {
     ui.setupUi(this);
-    ui.widgetPlaylist->hide();
-    setWindowFlags(Qt::FramelessWindowHint | Qt::WindowMinMaxButtonsHint); // 去掉原生边框
+    InitUI();
 
     connect(ui.btnClose, &QPushButton::clicked, this, &Player::close); // 关联标题栏按钮到窗体槽函数
     connect(ui.btnMin, &QPushButton::clicked, this, &Player::showMinimized);
@@ -17,6 +16,16 @@ Player::Player(QWidget *parent) : QMainWindow(parent)
 Player::~Player()
 {
 
+}
+
+void Player::InitUI() {
+    ui.widgetPlaylist->hide();
+    setWindowFlags(Qt::FramelessWindowHint | Qt::WindowMinMaxButtonsHint); // 去掉原生边框
+
+    QPixmap pix(":/IQIYI_Player/Icons/folder.png");
+    QSize targetSize(400, 320);
+    QPixmap scaledPix = pix.scaled(targetSize, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+    ui.lblIllustration->setPixmap(scaledPix);
 }
 
 void Player::mousePressEvent(QMouseEvent* event) { // 实现拖动标题栏移动窗口
