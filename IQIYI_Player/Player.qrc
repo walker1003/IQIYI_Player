@@ -27,5 +27,7 @@
         <file>Icons/drawer_right.svg</file>
         <file>Icons/emptybox.png</file>
         <file>Icons/folder.png</file>
+        <file>Icons/branch_closed.svg</file>
+        <file>Icons/branch_open.svg</file>
     </qresource>
 </RCC>

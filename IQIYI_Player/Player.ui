@@ -201,6 +201,49 @@ QPushButton#btnAddMore {
     border-left: 1px solid rgba(255, 255, 255, 0.25);
     min-width: 26px;
     max-width: 26px;
+}
+
+QTreeWidget { /* 树控件整体：背景透明、去边框、纯白字体 */
+	background-color: transparent;
+	color: #e5e7eb; /* 左侧文件名偏白 */
+	font-size: 13px;
+	border: none;
+	outline: none; /* 去除点击时的虚线框 */
+}
+
+QTreeWidget::viewport { /* 视口区域同样设为透明，彻底杜绝白底 */
+	background-color: transparent;
+}
+
+QTreeWidget::item { /* 列表项高度与圆角微调（提升行距呼吸感） */
+	height: 32px;
+	border: none;
+	padding-left: 0px;
+	padding-right: 12px;
+}
+
+QTreeWidget::item:hover,
+QTreeWidget::branch:hover { /* 悬停状态：使用不透明实色，避免半透明叠加带来的两列色差 */
+	background-color: #1a2922;
+}
+
+QTreeWidget::item:selected,
+QTreeWidget::branch:selected { /* 点击选中（Selected）状态：优雅深绿高亮 */
+	background-color: #123324;
+	color: #00be64; /* 选中项的文字变成亮绿色 */
+}
+
+/* 替换系统隐形箭头，使用浅色 SVG 箭头 */
+/* 闭合（折叠）状态 */
+QTreeWidget::branch:has-children:!has-siblings:closed,
+QTreeWidget::branch:closed:has-children:has-siblings {
+    image: url(:/IQIYI_Player/Icons/branch_closed.svg);
+}
+
+/* 展开状态 */
+QTreeWidget::branch:open:has-children:!has-siblings,
+QTreeWidget::branch:open:has-children:has-siblings {
+    image: url(:/IQIYI_Player/Icons/branch_open.svg);
 }</string>
   </property>
   <widget class="QWidget" name="centralWidget">
@@ -839,7 +882,30 @@ QPushButton#btnAddMore {
            </item>
           </layout>
          </widget>
-         <widget class="QWidget" name="pageList"/>
+         <widget class="QWidget" name="pageList">
+          <layout class="QGridLayout" name="gridLayout_3">
+           <item row="0" column="0">
+            <widget class="QTreeWidget" name="treeWidgetPlaylist">
+             <property name="columnCount">
+              <number>2</number>
+             </property>
+             <attribute name="headerVisible">
+              <bool>false</bool>
+             </attribute>
+             <column>
+              <property name="text">
+               <string notr="true">1</string>
+              </property>
+             </column>
+             <column>
+              <property name="text">
+               <string notr="true">2</string>
+              </property>
+             </column>
+            </widget>
+           </item>
+          </layout>
+         </widget>
         </widget>
        </item>
       </layout>
