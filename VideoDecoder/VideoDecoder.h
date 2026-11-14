@@ -1,0 +1,43 @@
+#pragma once
+
+#include <QThread>
+#include <QString>
+#include <vector>
+#include <cstdint>
+#include <atomic>
+#include "videodecoder_global.h"
+
+// 封装传递给 OpenGL 渲染的视频帧
+struct VIDEODECODER_API VideoFrame {
+    std::vector<uint8_t> rgbData;
+    int width = 0;
+    int height = 0;
+    double pts = 0.0; // 当前帧的时间戳（秒），音视频同步的核心依据！
+};
+
+class VIDEODECODER_API VideoDecoder : public QThread {
+    Q_OBJECT
+
+public:
+    explicit VideoDecoder(QObject* parent = nullptr);
+    ~VideoDecoder() override;
+
+    // 对外接口
+    void playFile(const QString& filePath);
+    void stop();
+
+signals:
+    // 核心信号：每解出一帧，就将此帧抛给 UI 线程中的 OpenGL 进行渲染
+    void frameReady(const VideoFrame& frame);
+
+protected:
+    void run() override; // 负责后台解封装、视频软解码、转 RGB
+
+private:
+    QString m_filePath;
+    std::atomic<bool> m_stopFlag{ false };
+
+    // 使用 PIMPL 模式将 FFmpeg 结构体和上下文全藏在 .cpp 里
+    struct VideoDecoderPrivate;
+    VideoDecoderPrivate* d;
+};

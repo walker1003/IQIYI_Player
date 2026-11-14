@@ -8,8 +8,10 @@
 #include <QTreeWidgetItem>
 #include <QHeaderView>
 #include <QFileDialog>
-#include "../ImageDecoder/ImageDecoder.h"
 #include "ui_Player.h"
+
+class AudioDecoder;
+class VideoDecoder;
 
 class Player : public QMainWindow
 {
@@ -31,10 +33,14 @@ private slots:
     void OnMaxBtnClickd();
     void OnOpenBtnClickd();
     void OnDrawerBtnClickd();
-    void OnOpenFolderClicker();    
+    void OnOpenFolderClicker();
+    void OnPlayMediaFile(const QString& filePath);
 
 private:
     Ui::PlayerClass ui;
     QPoint m_dragPos;
+
+    AudioDecoder* m_audioDecoder = nullptr;
+    VideoDecoder* m_videoDecoder = nullptr;
 };
 

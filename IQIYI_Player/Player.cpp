@@ -1,4 +1,7 @@
 ﻿#include "Player.h"
+#include "../ImageDecoder/ImageDecoder.h"
+#include "../AudioDecoder/AudioDecoder.h"
+#include "../VideoDecoder/VideoDecoder.h"
 
 Player::Player(QWidget *parent) : QMainWindow(parent)
 {
@@ -34,6 +37,25 @@ void Player::InitUI() {
     ui.treeWidgetPlaylist->setSelectionBehavior(QAbstractItemView::SelectRows);
     ui.treeWidgetPlaylist->setIndentation(18);
     ui.treeWidgetPlaylist->setFocusPolicy(Qt::NoFocus);
+
+    // 1. 初始化播放器
+    m_audioDecoder = new AudioDecoder(this);
+
+    // 2. 双击播放列表里的文件（无论是 MP3 还是带有音频的 MP4 视频）
+    connect(ui.treeWidgetPlaylist, &QTreeWidget::itemDoubleClicked, this, [this](QTreeWidgetItem* item, int column) {
+        QString filePath = item->data(0, Qt::UserRole).toString();
+        if (!filePath.isEmpty()) {
+            OnPlayMediaFile(filePath);
+        }
+        });
+
+    m_videoDecoder = new VideoDecoder(this);
+
+    // 核心信号槽：VideoDecoder 解出一帧，立刻喂给 OpenGL 绘制！
+    connect(m_videoDecoder, &VideoDecoder::frameReady, this, [this](const VideoFrame& frame) {
+        // 调用之前做好的 OpenGL 渲染函数
+        ui.openGLWidget->renderFrame(frame.rgbData, frame.width, frame.height);
+        });
 }
 
 void Player::AddFolderToPlaylist(QString& folderPath) {
@@ -143,4 +165,20 @@ void Player::OnOpenFolderClicker() {
     if (!folderPath.isEmpty()) {
         AddFolderToPlaylist(folderPath);
     }
+}
+
+void Player::OnPlayMediaFile(const QString& filePath) {
+    if (filePath.isEmpty()) return;
+
+    // 1. 切换到第 1 页（OpenGL 视频黑屏区）
+    ui.stackedWidget->setCurrentIndex(1);
+
+    // 2. 将底部的播放按钮图标切为暂停图标（⏸）
+    // ui.btnPlay->setIcon(...);
+
+    // 3. 同时启动音频播放与视频播放！
+    m_audioDecoder->playFile(filePath);
+    m_videoDecoder->playFile(filePath);
+
+    qDebug() << "正在播放音视频:" << filePath;
 }
