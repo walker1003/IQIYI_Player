@@ -12,7 +12,7 @@ struct VIDEODECODER_API VideoFrame {
     std::vector<uint8_t> rgbData;
     int width = 0;
     int height = 0;
-    double pts = 0.0; // 当前帧的时间戳（秒），音视频同步的核心依据！
+    double pts = 0.0; // 当前帧的时间戳（秒）
 };
 
 class VIDEODECODER_API VideoDecoder : public QThread {
@@ -26,6 +26,9 @@ public:
     void playFile(const QString& filePath);
     void stop();
 
+    // 【新增】跳转到指定秒数（例如 12.5 秒）
+    void seek(double targetSec);
+
 signals:
     // 核心信号：每解出一帧，就将此帧抛给 UI 线程中的 OpenGL 进行渲染
     void frameReady(const VideoFrame& frame);
@@ -37,7 +40,10 @@ private:
     QString m_filePath;
     std::atomic<bool> m_stopFlag{ false };
 
-    // 使用 PIMPL 模式将 FFmpeg 结构体和上下文全藏在 .cpp 里
+    // 【新增】Seek 跳转请求标志位与目标时间戳
+    std::atomic<bool> m_seekReq{ false };
+    std::atomic<double> m_seekTargetSec{ 0.0 };
+
     struct VideoDecoderPrivate;
     VideoDecoderPrivate* d;
 };

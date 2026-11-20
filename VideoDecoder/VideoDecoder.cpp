@@ -16,14 +16,13 @@ extern "C" {
 #pragma comment(lib, "swscale.lib")
 
 struct VideoDecoder::VideoDecoderPrivate {
-    // 可以在这里存放一些扩展状态
+    // 可存放私有扩展状态
 };
 
 VideoDecoder::VideoDecoder(QObject* parent)
     : QThread(parent)
     , d(new VideoDecoderPrivate())
 {
-    // 注册元类型，确保 VideoFrame 可以在跨线程的信号槽中安全传递
     qRegisterMetaType<VideoFrame>("VideoFrame");
 }
 
@@ -40,11 +39,19 @@ void VideoDecoder::playFile(const QString& filePath) {
 
     m_filePath = filePath;
     m_stopFlag = false;
+    m_seekReq = false;
     start();
 }
 
 void VideoDecoder::stop() {
     m_stopFlag = true;
+}
+
+// 【新增】外部调用的跳转接口
+void VideoDecoder::seek(double targetSec) {
+    if (targetSec < 0.0) targetSec = 0.0;
+    m_seekTargetSec = targetSec;
+    m_seekReq = true; // 发起异步跳转请求
 }
 
 void VideoDecoder::run() {
@@ -97,12 +104,12 @@ void VideoDecoder::run() {
         return;
     }
 
-    // 获取帧率（用于没有同步前的基础休眠，防止视频按几千帧速度极速放完）
+    // 获取帧率与单帧时长
     AVRational frameRate = av_guess_frame_rate(fmtCtx, videoStream, nullptr);
     double fps = (frameRate.num && frameRate.den) ? av_q2d(frameRate) : 25.0;
     int64_t defaultFrameDurationMs = (int64_t)(1000.0 / fps);
 
-    // 2. 初始化 SWS 图像色彩空间转换（转为 RGB24 供 OpenGL 上传）
+    // 2. 初始化 SWS 图像色彩空间转换
     int width = codecCtx->width;
     int height = codecCtx->height;
 
@@ -124,12 +131,44 @@ void VideoDecoder::run() {
         AV_PIX_FMT_RGB24, width, height, 1
     );
 
+    bool isEof = false;
+
     // 3. 视频流式解码循环
-    while (!m_stopFlag && av_read_frame(fmtCtx, packet) >= 0) {
+    while (!m_stopFlag) {
+        // ==================== A. 处理 Seek 跳转 ====================
+        if (m_seekReq) {
+            // 将目标秒数换算为视频流的时间戳
+            int64_t targetTimestamp = (int64_t)(m_seekTargetSec / av_q2d(videoStream->time_base));
+
+            // AVSEEK_FLAG_BACKWARD: 寻找前面最近的 I 关键帧，彻底杜绝花屏
+            if (av_seek_frame(fmtCtx, videoStreamIdx, targetTimestamp, AVSEEK_FLAG_BACKWARD) >= 0) {
+                // 【核心】冲刷解码器缓存，清空旧位置的参考帧
+                avcodec_flush_buffers(codecCtx);
+                isEof = false;
+            }
+            m_seekReq = false;
+        }
+
+        // ==================== B. 处理播放末尾保护 ====================
+        if (isEof) {
+            // 播放完毕后等待用户的下一次 Seek 操作，避免线程直接退出
+            QThread::msleep(10);
+            continue;
+        }
+
+        // ==================== C. 正常读取与解码 ====================
+        int ret = av_read_frame(fmtCtx, packet);
+        if (ret < 0) {
+            if (ret == AVERROR_EOF) {
+                isEof = true;
+            }
+            continue;
+        }
+
         if (packet->stream_index == videoStreamIdx) {
             if (avcodec_send_packet(codecCtx, packet) == 0) {
                 while (avcodec_receive_frame(codecCtx, frame) == 0) {
-                    if (m_stopFlag) break;
+                    if (m_stopFlag || m_seekReq) break;
 
                     // 计算当前帧的实际时间戳 (秒)
                     double pts = 0.0;
@@ -143,7 +182,7 @@ void VideoDecoder::run() {
                         0, height, frameRGB->data, frameRGB->linesize
                     );
 
-                    // 打包成 VideoFrame 并发射给 UI
+                    // 打包成 VideoFrame 并发射给 UI 渲染
                     VideoFrame vFrame;
                     vFrame.width = width;
                     vFrame.height = height;
@@ -152,10 +191,13 @@ void VideoDecoder::run() {
 
                     emit frameReady(vFrame);
 
-                    // 【节奏控制】
-                    // 暂时按视频本身帧率休眠（比如 25fps 则休眠 40ms，30fps 约 33ms）
-                    // 稍后接入 AudioClock 音频时钟时，这里就会升级为精准的“追赶声音”逻辑！
-                    QThread::msleep(defaultFrameDurationMs);
+                    // 帧间隔休眠控制
+                    // 在休眠期间若检测到 Seek 请求，立刻提前跳出休眠响应
+                    int64_t elapsed = 0;
+                    while (elapsed < defaultFrameDurationMs && !m_stopFlag && !m_seekReq) {
+                        QThread::msleep(5);
+                        elapsed += 5;
+                    }
                 }
             }
         }

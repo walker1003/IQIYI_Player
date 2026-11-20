@@ -15,11 +15,26 @@ Player::Player(QWidget *parent) : QMainWindow(parent)
     connect(ui.btnAddFile, &QPushButton::clicked, this, &Player::OnOpenBtnClickd); // 构造函数中连接点击事件
     connect(ui.btnDrawer, &QPushButton::clicked, this, &Player::OnDrawerBtnClickd);
     connect(ui.btnListAdd, &QPushButton::clicked, this, &Player::OnOpenFolderClicker);
+    connect(ui.sliderProgress, &PlayerSlider::sigProgressSeek, this, &Player::OnProgressSeek); // 监听用户点击进度条事件
 }
 
 Player::~Player()
 {
 
+}
+
+void Player::updateProgress(qint64 currentMs, qint64 totalMs) {
+    if (totalMs <= 0) return;
+
+    // 1. 设置滑动条范围（仅在未被用户按住拖动时更新数值，防止画面撕扯）
+    if (!ui.sliderProgress->isSliderDown()) {
+        ui.sliderProgress->setRange(0, (int)(totalMs / 1000));
+        ui.sliderProgress->setValue((int)(currentMs / 1000));
+    }
+
+    // 2. 更新时间显示 "00:15"
+    QString curStr = formatTime(currentMs);
+    ui.lblTime->setText(curStr);
 }
 
 void Player::InitUI() {
@@ -97,6 +112,13 @@ void Player::AddFolderToPlaylist(QString& folderPath) {
     ui.treeWidgetPlaylist->addTopLevelItem(folderItem);
     folderItem->setExpanded(true);
     ui.stackedWidget_2->setCurrentIndex(1);
+}
+
+QString Player::formatTime(qint64 ms) {
+    int totalSec = (int)(ms / 1000);
+    int min = totalSec / 60;
+    int sec = totalSec % 60;
+    return QString("%1:%2").arg(min, 2, 10, QChar('0')).arg(sec, 2, 10, QChar('0'));
 }
 
 void Player::mousePressEvent(QMouseEvent* event) { // 实现拖动标题栏移动窗口
@@ -181,4 +203,20 @@ void Player::OnPlayMediaFile(const QString& filePath) {
     m_videoDecoder->playFile(filePath);
 
     qDebug() << "正在播放音视频:" << filePath;
+}
+
+void Player::OnProgressSeek(int targetSec) {
+    double sec = (double)targetSec;
+
+    // 1. 音频跳转
+    if (m_audioDecoder) {
+        m_audioDecoder->seek(sec);
+    }
+
+    // 2. 视频同时跳转
+    if (m_videoDecoder) {
+        m_videoDecoder->seek(sec);
+    }
+
+    qDebug() << "音视频同时跳转到:" << sec << "秒";
 }

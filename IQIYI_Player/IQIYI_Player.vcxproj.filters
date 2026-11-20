@@ -45,6 +45,9 @@
     <QtMoc Include="GLRenderWidget.h">
       <Filter>Header Files</Filter>
     </QtMoc>
+    <QtMoc Include="PlayerSlider.h">
+      <Filter>Header Files</Filter>
+    </QtMoc>
   </ItemGroup>
   <ItemGroup>
     <QtUic Include="Player.ui">

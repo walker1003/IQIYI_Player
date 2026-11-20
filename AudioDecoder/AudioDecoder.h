@@ -16,6 +16,9 @@ public:
     void playFile(const QString& filePath);
     void stop();
 
+    // 【新增】跳转到指定秒数（例如 35.5 表示跳转到 35.5 秒）
+    void seek(double targetSec);
+
 protected:
     void run() override; // 后台解码工作线程
 
@@ -28,8 +31,10 @@ private:
     QString m_filePath;
     std::atomic<bool> m_stopFlag{ false };
 
-    // 使用 PIMPL 模式或者内部结构体指针来隐藏 SDL/互斥锁等私有底层变量
-    // 这里使用一个内部实现指针，彻底隔绝外部头文件依赖
+    // 【新增】Seek 请求状态与目标时间
+    std::atomic<bool> m_seekReq{ false };
+    std::atomic<double> m_seekTargetSec{ 0.0 };
+
     struct AudioDecoderPrivate;
     AudioDecoderPrivate* d;
 };

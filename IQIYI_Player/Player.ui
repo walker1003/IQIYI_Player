@@ -6,8 +6,8 @@
    <rect>
     <x>0</x>
     <y>0</y>
-    <width>1494</width>
-    <height>721</height>
+    <width>1499</width>
+    <height>768</height>
    </rect>
   </property>
   <property name="windowTitle">
@@ -244,6 +244,68 @@ QTreeWidget::branch:closed:has-children:has-siblings {
 QTreeWidget::branch:open:has-children:!has-siblings,
 QTreeWidget::branch:open:has-children:has-siblings {
     image: url(:/IQIYI_Player/Icons/branch_open.svg);
+}
+
+/* ---------------- 底部进度条 (iQIYI 风格) ---------------- */
+QSlider#sliderProgress {
+    min-height: 14px;
+    max-height: 14px;
+    background: transparent;
+    padding: 0px;
+}
+
+/* 1. 滑轨底槽（平时是一条 3px 的半透明暗灰细线） */
+QSlider#sliderProgress::groove:horizontal {
+    height: 3px;
+    background: rgba(255, 255, 255, 0.2);
+    border-radius: 1.5px;
+}
+
+/* 2. 已播放区域（爱奇艺亮绿色） */
+QSlider#sliderProgress::sub-page:horizontal {
+    background: #00be64;
+    border-radius: 1.5px;
+}
+
+/* 3. 平时状态下的滑块 Handle（隐藏，不显示小圆圈，保持界面极简） */
+QSlider#sliderProgress::handle:horizontal {
+    width: 0px;
+    margin: -3px 0;
+    background: transparent;
+    border-radius: 0px;
+}
+
+/* ================= 鼠标悬停 (Hover) 展开动效 ================= */
+
+/* 4. 悬停时：轨道自动变粗到 5px */
+QSlider#sliderProgress:hover::groove:horizontal {
+    height: 5px;
+    background: rgba(255, 255, 255, 0.3);
+    border-radius: 2.5px;
+}
+
+/* 5. 悬停时：已播放绿色条同步变粗 */
+QSlider#sliderProgress:hover::sub-page:horizontal {
+    height: 5px;
+    background: #00df76;
+    border-radius: 2.5px;
+}
+
+/* 6. 悬停时：优雅弹出白色发光小圆手柄 (12x12 像素) */
+QSlider#sliderProgress:hover::handle:horizontal {
+    width: 12px;
+    height: 12px;
+    margin: -3.5px 0; /* 居中校准 */
+    background: #ffffff;
+    border-radius: 6px;
+}
+
+/* 播放时间文字 */
+#lblTime {
+    color: #8da096;
+    font-size: 11px;
+    font-family: &quot;Arial&quot;, sans-serif;
+    padding-left: 8px;
 }</string>
   </property>
   <widget class="QWidget" name="centralWidget">
@@ -925,234 +987,268 @@ QTreeWidget::branch:open:has-children:has-siblings {
         <height>56</height>
        </size>
       </property>
-      <layout class="QHBoxLayout" name="horizontalLayout_3">
+      <layout class="QVBoxLayout" name="verticalLayout_4">
        <property name="spacing">
-        <number>0</number>
+        <number>4</number>
        </property>
        <property name="leftMargin">
-        <number>20</number>
+        <number>0</number>
        </property>
        <property name="topMargin">
         <number>0</number>
        </property>
        <property name="rightMargin">
-        <number>20</number>
+        <number>0</number>
        </property>
        <property name="bottomMargin">
         <number>0</number>
        </property>
        <item>
-        <widget class="QPushButton" name="pushButton_4">
-         <property name="text">
-          <string/>
+        <layout class="QHBoxLayout" name="horizontalLayout_3">
+         <property name="spacing">
+          <number>4</number>
          </property>
-         <property name="icon">
-          <iconset resource="Player.qrc">
-           <normaloff>:/IQIYI_Player/Icons/cast_tv.svg</normaloff>:/IQIYI_Player/Icons/cast_tv.svg</iconset>
-         </property>
-         <property name="iconSize">
-          <size>
-           <width>23</width>
-           <height>23</height>
-          </size>
-         </property>
-        </widget>
+         <item>
+          <widget class="PlayerSlider" name="sliderProgress">
+           <property name="value">
+            <number>19</number>
+           </property>
+           <property name="orientation">
+            <enum>Qt::Orientation::Horizontal</enum>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QLabel" name="lblTime">
+           <property name="text">
+            <string>00:19</string>
+           </property>
+           <property name="alignment">
+            <set>Qt::AlignmentFlag::AlignCenter</set>
+           </property>
+          </widget>
+         </item>
+        </layout>
        </item>
        <item>
-        <widget class="QPushButton" name="pushButton_5">
-         <property name="text">
-          <string/>
+        <layout class="QHBoxLayout" name="horizontalLayout_8">
+         <property name="spacing">
+          <number>4</number>
          </property>
-         <property name="icon">
-          <iconset resource="Player.qrc">
-           <normaloff>:/IQIYI_Player/Icons/snapshot.svg</normaloff>:/IQIYI_Player/Icons/snapshot.svg</iconset>
-         </property>
-         <property name="iconSize">
-          <size>
-           <width>22</width>
-           <height>22</height>
-          </size>
-         </property>
-        </widget>
-       </item>
-       <item>
-        <spacer name="horizontalSpacer_3">
-         <property name="orientation">
-          <enum>Qt::Orientation::Horizontal</enum>
-         </property>
-         <property name="sizeHint" stdset="0">
-          <size>
-           <width>199</width>
-           <height>20</height>
-          </size>
-         </property>
-        </spacer>
-       </item>
-       <item>
-        <widget class="QPushButton" name="pushButton_6">
-         <property name="text">
-          <string/>
-         </property>
-         <property name="icon">
-          <iconset resource="Player.qrc">
-           <normaloff>:/IQIYI_Player/Icons/stop.svg</normaloff>:/IQIYI_Player/Icons/stop.svg</iconset>
-         </property>
-         <property name="iconSize">
-          <size>
-           <width>22</width>
-           <height>22</height>
-          </size>
-         </property>
-        </widget>
-       </item>
-       <item>
-        <widget class="QPushButton" name="pushButton_7">
-         <property name="text">
-          <string/>
-         </property>
-         <property name="icon">
-          <iconset resource="Player.qrc">
-           <normaloff>:/IQIYI_Player/Icons/prev.svg</normaloff>:/IQIYI_Player/Icons/prev.svg</iconset>
-         </property>
-         <property name="iconSize">
-          <size>
-           <width>22</width>
-           <height>22</height>
-          </size>
-         </property>
-        </widget>
-       </item>
-       <item>
-        <widget class="QPushButton" name="pushButton_8">
-         <property name="text">
-          <string/>
-         </property>
-         <property name="icon">
-          <iconset resource="Player.qrc">
-           <normaloff>:/IQIYI_Player/Icons/play.svg</normaloff>:/IQIYI_Player/Icons/play.svg</iconset>
-         </property>
-         <property name="iconSize">
-          <size>
-           <width>28</width>
-           <height>28</height>
-          </size>
-         </property>
-        </widget>
-       </item>
-       <item>
-        <widget class="QPushButton" name="pushButton_9">
-         <property name="text">
-          <string/>
-         </property>
-         <property name="icon">
-          <iconset resource="Player.qrc">
-           <normaloff>:/IQIYI_Player/Icons/next.svg</normaloff>:/IQIYI_Player/Icons/next.svg</iconset>
-         </property>
-         <property name="iconSize">
-          <size>
-           <width>22</width>
-           <height>22</height>
-          </size>
-         </property>
-        </widget>
-       </item>
-       <item>
-        <widget class="QPushButton" name="pushButton_10">
-         <property name="text">
-          <string/>
-         </property>
-         <property name="icon">
-          <iconset resource="Player.qrc">
-           <normaloff>:/IQIYI_Player/Icons/pip.svg</normaloff>:/IQIYI_Player/Icons/pip.svg</iconset>
-         </property>
-         <property name="iconSize">
-          <size>
-           <width>22</width>
-           <height>22</height>
-          </size>
-         </property>
-        </widget>
-       </item>
-       <item>
-        <spacer name="horizontalSpacer_4">
-         <property name="orientation">
-          <enum>Qt::Orientation::Horizontal</enum>
-         </property>
-         <property name="sizeHint" stdset="0">
-          <size>
-           <width>199</width>
-           <height>20</height>
-          </size>
-         </property>
-        </spacer>
-       </item>
-       <item>
-        <widget class="QPushButton" name="pushButton_11">
-         <property name="text">
-          <string/>
-         </property>
-         <property name="icon">
-          <iconset resource="Player.qrc">
-           <normaloff>:/IQIYI_Player/Icons/volume.svg</normaloff>:/IQIYI_Player/Icons/volume.svg</iconset>
-         </property>
-         <property name="iconSize">
-          <size>
-           <width>22</width>
-           <height>22</height>
-          </size>
-         </property>
-        </widget>
-       </item>
-       <item>
-        <widget class="QPushButton" name="pushButton_12">
-         <property name="text">
-          <string/>
-         </property>
-         <property name="icon">
-          <iconset resource="Player.qrc">
-           <normaloff>:/IQIYI_Player/Icons/speed.svg</normaloff>:/IQIYI_Player/Icons/speed.svg</iconset>
-         </property>
-         <property name="iconSize">
-          <size>
-           <width>22</width>
-           <height>22</height>
-          </size>
-         </property>
-        </widget>
-       </item>
-       <item>
-        <widget class="QPushButton" name="pushButton_13">
-         <property name="text">
-          <string/>
-         </property>
-         <property name="icon">
-          <iconset resource="Player.qrc">
-           <normaloff>:/IQIYI_Player/Icons/settings.svg</normaloff>:/IQIYI_Player/Icons/settings.svg</iconset>
-         </property>
-         <property name="iconSize">
-          <size>
-           <width>22</width>
-           <height>22</height>
-          </size>
-         </property>
-        </widget>
-       </item>
-       <item>
-        <widget class="QPushButton" name="pushButton_14">
-         <property name="text">
-          <string/>
-         </property>
-         <property name="icon">
-          <iconset resource="Player.qrc">
-           <normaloff>:/IQIYI_Player/Icons/fullscreen.svg</normaloff>:/IQIYI_Player/Icons/fullscreen.svg</iconset>
-         </property>
-         <property name="iconSize">
-          <size>
-           <width>22</width>
-           <height>22</height>
-          </size>
-         </property>
-        </widget>
+         <item>
+          <widget class="QPushButton" name="pushButton_4">
+           <property name="text">
+            <string/>
+           </property>
+           <property name="icon">
+            <iconset resource="Player.qrc">
+             <normaloff>:/IQIYI_Player/Icons/cast_tv.svg</normaloff>:/IQIYI_Player/Icons/cast_tv.svg</iconset>
+           </property>
+           <property name="iconSize">
+            <size>
+             <width>23</width>
+             <height>23</height>
+            </size>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QPushButton" name="pushButton_5">
+           <property name="text">
+            <string/>
+           </property>
+           <property name="icon">
+            <iconset resource="Player.qrc">
+             <normaloff>:/IQIYI_Player/Icons/snapshot.svg</normaloff>:/IQIYI_Player/Icons/snapshot.svg</iconset>
+           </property>
+           <property name="iconSize">
+            <size>
+             <width>22</width>
+             <height>22</height>
+            </size>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <spacer name="horizontalSpacer_4">
+           <property name="orientation">
+            <enum>Qt::Orientation::Horizontal</enum>
+           </property>
+           <property name="sizeHint" stdset="0">
+            <size>
+             <width>199</width>
+             <height>20</height>
+            </size>
+           </property>
+          </spacer>
+         </item>
+         <item>
+          <widget class="QPushButton" name="pushButton_6">
+           <property name="text">
+            <string/>
+           </property>
+           <property name="icon">
+            <iconset resource="Player.qrc">
+             <normaloff>:/IQIYI_Player/Icons/stop.svg</normaloff>:/IQIYI_Player/Icons/stop.svg</iconset>
+           </property>
+           <property name="iconSize">
+            <size>
+             <width>22</width>
+             <height>22</height>
+            </size>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QPushButton" name="pushButton_7">
+           <property name="text">
+            <string/>
+           </property>
+           <property name="icon">
+            <iconset resource="Player.qrc">
+             <normaloff>:/IQIYI_Player/Icons/prev.svg</normaloff>:/IQIYI_Player/Icons/prev.svg</iconset>
+           </property>
+           <property name="iconSize">
+            <size>
+             <width>22</width>
+             <height>22</height>
+            </size>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QPushButton" name="pushButton_8">
+           <property name="text">
+            <string/>
+           </property>
+           <property name="icon">
+            <iconset resource="Player.qrc">
+             <normaloff>:/IQIYI_Player/Icons/play.svg</normaloff>:/IQIYI_Player/Icons/play.svg</iconset>
+           </property>
+           <property name="iconSize">
+            <size>
+             <width>28</width>
+             <height>28</height>
+            </size>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QPushButton" name="pushButton_9">
+           <property name="text">
+            <string/>
+           </property>
+           <property name="icon">
+            <iconset resource="Player.qrc">
+             <normaloff>:/IQIYI_Player/Icons/next.svg</normaloff>:/IQIYI_Player/Icons/next.svg</iconset>
+           </property>
+           <property name="iconSize">
+            <size>
+             <width>22</width>
+             <height>22</height>
+            </size>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QPushButton" name="pushButton_10">
+           <property name="text">
+            <string/>
+           </property>
+           <property name="icon">
+            <iconset resource="Player.qrc">
+             <normaloff>:/IQIYI_Player/Icons/pip.svg</normaloff>:/IQIYI_Player/Icons/pip.svg</iconset>
+           </property>
+           <property name="iconSize">
+            <size>
+             <width>22</width>
+             <height>22</height>
+            </size>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <spacer name="horizontalSpacer_3">
+           <property name="orientation">
+            <enum>Qt::Orientation::Horizontal</enum>
+           </property>
+           <property name="sizeHint" stdset="0">
+            <size>
+             <width>199</width>
+             <height>20</height>
+            </size>
+           </property>
+          </spacer>
+         </item>
+         <item>
+          <widget class="QPushButton" name="pushButton_11">
+           <property name="text">
+            <string/>
+           </property>
+           <property name="icon">
+            <iconset resource="Player.qrc">
+             <normaloff>:/IQIYI_Player/Icons/volume.svg</normaloff>:/IQIYI_Player/Icons/volume.svg</iconset>
+           </property>
+           <property name="iconSize">
+            <size>
+             <width>22</width>
+             <height>22</height>
+            </size>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QPushButton" name="pushButton_12">
+           <property name="text">
+            <string/>
+           </property>
+           <property name="icon">
+            <iconset resource="Player.qrc">
+             <normaloff>:/IQIYI_Player/Icons/speed.svg</normaloff>:/IQIYI_Player/Icons/speed.svg</iconset>
+           </property>
+           <property name="iconSize">
+            <size>
+             <width>22</width>
+             <height>22</height>
+            </size>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QPushButton" name="pushButton_13">
+           <property name="text">
+            <string/>
+           </property>
+           <property name="icon">
+            <iconset resource="Player.qrc">
+             <normaloff>:/IQIYI_Player/Icons/settings.svg</normaloff>:/IQIYI_Player/Icons/settings.svg</iconset>
+           </property>
+           <property name="iconSize">
+            <size>
+             <width>22</width>
+             <height>22</height>
+            </size>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QPushButton" name="pushButton_14">
+           <property name="text">
+            <string/>
+           </property>
+           <property name="icon">
+            <iconset resource="Player.qrc">
+             <normaloff>:/IQIYI_Player/Icons/fullscreen.svg</normaloff>:/IQIYI_Player/Icons/fullscreen.svg</iconset>
+           </property>
+           <property name="iconSize">
+            <size>
+             <width>22</width>
+             <height>22</height>
+            </size>
+           </property>
+          </widget>
+         </item>
+        </layout>
        </item>
       </layout>
      </widget>
@@ -1167,6 +1263,11 @@ QTreeWidget::branch:open:has-children:has-siblings {
    <extends>QWidget</extends>
    <header>glrenderwidget.h</header>
    <container>1</container>
+  </customwidget>
+  <customwidget>
+   <class>PlayerSlider</class>
+   <extends>QSlider</extends>
+   <header location="global">playerslider.h</header>
   </customwidget>
  </customwidgets>
  <resources>
