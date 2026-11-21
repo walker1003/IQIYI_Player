@@ -40,6 +40,7 @@ void VideoDecoder::playFile(const QString& filePath) {
     m_filePath = filePath;
     m_stopFlag = false;
     m_seekReq = false;
+    m_durationSec = 0.0; // 重置时长
     start();
 }
 
@@ -47,7 +48,6 @@ void VideoDecoder::stop() {
     m_stopFlag = true;
 }
 
-// 【新增】外部调用的跳转接口
 void VideoDecoder::seek(double targetSec) {
     if (targetSec < 0.0) targetSec = 0.0;
     m_seekTargetSec = targetSec;
@@ -89,6 +89,22 @@ void VideoDecoder::run() {
     }
 
     AVStream* videoStream = fmtCtx->streams[videoStreamIdx];
+
+    // ==================== 【核心新增：计算并抛出总时长】 ====================
+    double totalSec = 0.0;
+    if (fmtCtx->duration != AV_NOPTS_VALUE) {
+        // FFmpeg 的 duration 单位为微秒 (AV_TIME_BASE)
+        totalSec = fmtCtx->duration / static_cast<double>(AV_TIME_BASE);
+    }
+    else if (videoStream->duration != AV_NOPTS_VALUE) {
+        // 备选方案：通过视频流自身时间基准计算
+        totalSec = videoStream->duration * av_q2d(videoStream->time_base);
+    }
+
+    m_durationSec = totalSec;
+    emit sigDurationChanged(totalSec); // 通知 Player 界面初始化进度条与剩余时间
+    // ======================================================================
+
     AVCodecParameters* codecPar = videoStream->codecpar;
     const AVCodec* codec = avcodec_find_decoder(codecPar->codec_id);
     if (!codec) {
@@ -133,35 +149,38 @@ void VideoDecoder::run() {
 
     bool isEof = false;
 
-    // 3. 视频流式解码循环
+    // 记录 Seek 之后是否处于“追赶目标时间”的状态
+    bool isSeeking = false;
+    double seekTargetTime = 0.0;
+
     while (!m_stopFlag) {
         // ==================== A. 处理 Seek 跳转 ====================
         if (m_seekReq) {
-            // 将目标秒数换算为视频流的时间戳
-            int64_t targetTimestamp = (int64_t)(m_seekTargetSec / av_q2d(videoStream->time_base));
+            seekTargetTime = m_seekTargetSec.load();
+            int64_t targetTimestamp = (int64_t)(seekTargetTime / av_q2d(videoStream->time_base));
 
-            // AVSEEK_FLAG_BACKWARD: 寻找前面最近的 I 关键帧，彻底杜绝花屏
+            // 定位到前一个关键帧
             if (av_seek_frame(fmtCtx, videoStreamIdx, targetTimestamp, AVSEEK_FLAG_BACKWARD) >= 0) {
-                // 【核心】冲刷解码器缓存，清空旧位置的参考帧
                 avcodec_flush_buffers(codecCtx);
                 isEof = false;
+                isSeeking = true; // 标记：开始快进滤除关键帧到目标点之间的多余帧
             }
             m_seekReq = false;
         }
 
-        // ==================== B. 处理播放末尾保护 ====================
+        // ==================== B. 处理末尾保护 ====================
         if (isEof) {
-            // 播放完毕后等待用户的下一次 Seek 操作，避免线程直接退出
             QThread::msleep(10);
             continue;
         }
 
+        // 记录解码开始时刻
+        auto startTime = std::chrono::steady_clock::now();
+
         // ==================== C. 正常读取与解码 ====================
         int ret = av_read_frame(fmtCtx, packet);
         if (ret < 0) {
-            if (ret == AVERROR_EOF) {
-                isEof = true;
-            }
+            if (ret == AVERROR_EOF) isEof = true;
             continue;
         }
 
@@ -170,19 +189,29 @@ void VideoDecoder::run() {
                 while (avcodec_receive_frame(codecCtx, frame) == 0) {
                     if (m_stopFlag || m_seekReq) break;
 
-                    // 计算当前帧的实际时间戳 (秒)
                     double pts = 0.0;
                     if (frame->pts != AV_NOPTS_VALUE) {
                         pts = frame->pts * av_q2d(videoStream->time_base);
                     }
 
-                    // 色彩空间转换 (YUV -> RGB24)
+                    // 【核心优化 1：精准 Seek 过滤】
+                    // 如果刚 Seek 完，且当前帧还没到目标时间（比如目标15秒，当前才解到12秒）
+                    // 则跳过色彩转换和渲染，直接解下一帧，直到追上目标时间！
+                    if (isSeeking) {
+                        if (pts < seekTargetTime) {
+                            continue; // 默默解码建立参考帧，但不显示！彻底杜绝进度条倒退回弹！
+                        }
+                        else {
+                            isSeeking = false; // 追上了，恢复正常播放！
+                        }
+                    }
+
+                    // 色彩空间转换
                     sws_scale(
                         swsCtx, (const uint8_t* const*)frame->data, frame->linesize,
                         0, height, frameRGB->data, frameRGB->linesize
                     );
 
-                    // 打包成 VideoFrame 并发射给 UI 渲染
                     VideoFrame vFrame;
                     vFrame.width = width;
                     vFrame.height = height;
@@ -191,13 +220,23 @@ void VideoDecoder::run() {
 
                     emit frameReady(vFrame);
 
-                    // 帧间隔休眠控制
-                    // 在休眠期间若检测到 Seek 请求，立刻提前跳出休眠响应
-                    int64_t elapsed = 0;
-                    while (elapsed < defaultFrameDurationMs && !m_stopFlag && !m_seekReq) {
-                        QThread::msleep(5);
-                        elapsed += 5;
+                    // 【核心优化 2：扣除解码耗时的平滑节奏控制】
+                    auto endTime = std::chrono::steady_clock::now();
+                    int64_t decodeCostMs = std::chrono::duration_cast<std::chrono::milliseconds>(endTime - startTime).count();
+
+                    // 剩余该睡的时间 = 理论帧间隔 - 实际解码花了的时间
+                    int64_t sleepMs = defaultFrameDurationMs - decodeCostMs;
+
+                    if (sleepMs > 0) {
+                        int64_t elapsed = 0;
+                        while (elapsed < sleepMs && !m_stopFlag && !m_seekReq) {
+                            QThread::msleep(2);
+                            elapsed += 2;
+                        }
                     }
+                    // 如果 sleepMs <= 0 说明解码已经落后了，直接不睡，全力解下一帧！
+
+                    startTime = std::chrono::steady_clock::now();
                 }
             }
         }

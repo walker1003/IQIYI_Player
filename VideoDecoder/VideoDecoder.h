@@ -26,12 +26,18 @@ public:
     void playFile(const QString& filePath);
     void stop();
 
-    // 【新增】跳转到指定秒数（例如 12.5 秒）
+    // 跳转到指定秒数（例如 12.5 秒）
     void seek(double targetSec);
+
+    // 【新增】随时获取当前视频总时长（秒）
+    double getDuration() const { return m_durationSec.load(); }
 
 signals:
     // 核心信号：每解出一帧，就将此帧抛给 UI 线程中的 OpenGL 进行渲染
     void frameReady(const VideoFrame& frame);
+
+    // 【新增】成功解析出媒体总时长时抛出（单位：秒）
+    void sigDurationChanged(double totalSec);
 
 protected:
     void run() override; // 负责后台解封装、视频软解码、转 RGB
@@ -40,9 +46,12 @@ private:
     QString m_filePath;
     std::atomic<bool> m_stopFlag{ false };
 
-    // 【新增】Seek 跳转请求标志位与目标时间戳
+    // Seek 跳转请求标志位与目标时间戳
     std::atomic<bool> m_seekReq{ false };
     std::atomic<double> m_seekTargetSec{ 0.0 };
+
+    // 【新增】保存媒体总时长
+    std::atomic<double> m_durationSec{ 0.0 };
 
     struct VideoDecoderPrivate;
     VideoDecoderPrivate* d;

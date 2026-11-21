@@ -1,4 +1,5 @@
 ﻿#pragma once
+
 #include <QDir>
 #include <QPoint>
 #include <QMouseEvent>
@@ -7,7 +8,6 @@
 #include <QMessageBox>
 #include <QTreeWidgetItem>
 #include <QHeaderView>
-#include <QFileDialog>
 #include "ui_Player.h"
 
 class AudioDecoder;
@@ -18,18 +18,18 @@ class Player : public QMainWindow
     Q_OBJECT
 
 public:
-    Player(QWidget *parent = nullptr);
+    Player(QWidget* parent = nullptr);
     ~Player();
-    void updateProgress(qint64 currentMs, qint64 totalMs); // 更新播放进度（传入当前毫秒数和总毫秒数）
 
 private:
     void InitUI();
-    void AddFolderToPlaylist(QString& folderPath);
-    QString formatTime(qint64 ms); // 毫秒转 "01:23" 格式辅助函数
+    void AddFolderToPlaylist(const QString& folderPath);
+    // 【修改】计算并格式化剩余时间（例如 "-03:45"）
+    QString formatRemainingTime(double currentSec, double totalSec);
 
 protected:
-    void mousePressEvent(QMouseEvent* event);
-    void mouseMoveEvent(QMouseEvent* event);
+    void mousePressEvent(QMouseEvent* event) override;
+    void mouseMoveEvent(QMouseEvent* event) override;
 
 private slots:
     void OnMaxBtnClickd();
@@ -45,5 +45,7 @@ private:
 
     AudioDecoder* m_audioDecoder = nullptr;
     VideoDecoder* m_videoDecoder = nullptr;
-};
 
+    // 【新增】保存当前媒体的总时长（秒）
+    double m_totalDurationSec = 0.0;
+};

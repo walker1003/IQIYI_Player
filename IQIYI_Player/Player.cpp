@@ -3,7 +3,7 @@
 #include "../AudioDecoder/AudioDecoder.h"
 #include "../VideoDecoder/VideoDecoder.h"
 
-Player::Player(QWidget *parent) : QMainWindow(parent)
+Player::Player(QWidget* parent) : QMainWindow(parent)
 {
     ui.setupUi(this);
     InitUI();
@@ -21,20 +21,6 @@ Player::Player(QWidget *parent) : QMainWindow(parent)
 Player::~Player()
 {
 
-}
-
-void Player::updateProgress(qint64 currentMs, qint64 totalMs) {
-    if (totalMs <= 0) return;
-
-    // 1. 设置滑动条范围（仅在未被用户按住拖动时更新数值，防止画面撕扯）
-    if (!ui.sliderProgress->isSliderDown()) {
-        ui.sliderProgress->setRange(0, (int)(totalMs / 1000));
-        ui.sliderProgress->setValue((int)(currentMs / 1000));
-    }
-
-    // 2. 更新时间显示 "00:15"
-    QString curStr = formatTime(currentMs);
-    ui.lblTime->setText(curStr);
 }
 
 void Player::InitUI() {
@@ -66,14 +52,57 @@ void Player::InitUI() {
 
     m_videoDecoder = new VideoDecoder(this);
 
-    // 核心信号槽：VideoDecoder 解出一帧，立刻喂给 OpenGL 绘制！
+    // 【新增】接收视频总时长信号，初始化进度条最大值与剩余时间初值
+    connect(m_videoDecoder, &VideoDecoder::sigDurationChanged, this, [this](double totalSec) {
+        m_totalDurationSec = totalSec;
+        ui.sliderProgress->setRange(0, static_cast<int>(totalSec));
+        ui.lblTime->setText(formatRemainingTime(0.0, m_totalDurationSec));
+        });
+
+    // 核心信号槽：VideoDecoder 解出一帧，送 OpenGL 绘制，并实时刷新剩余时间与进度条
     connect(m_videoDecoder, &VideoDecoder::frameReady, this, [this](const VideoFrame& frame) {
-        // 调用之前做好的 OpenGL 渲染函数
+        // 1. 渲染画面
         ui.openGLWidget->renderFrame(frame.rgbData, frame.width, frame.height);
+
+        // 2. 刷新倒计时剩余时间
+        ui.lblTime->setText(formatRemainingTime(frame.pts, m_totalDurationSec));
+
+        // 3. 用户未拖拽进度条时，正常推进滑块位置
+        if (!ui.sliderProgress->isSliderDown()) {
+            ui.sliderProgress->setValue(static_cast<int>(frame.pts));
+        }
         });
 }
 
-void Player::AddFolderToPlaylist(QString& folderPath) {
+// 【新增】只计算并格式化剩余时间函数
+QString Player::formatRemainingTime(double currentSec, double totalSec) {
+    if (totalSec <= 0.0) {
+        return "-00:00";
+    }
+
+    double remaining = totalSec - currentSec;
+    if (remaining < 0.0) remaining = 0.0;
+
+    int totalSeconds = static_cast<int>(remaining);
+    int minutes = totalSeconds / 60;
+    int seconds = totalSeconds % 60;
+    int hours = minutes / 60;
+
+    if (hours > 0) {
+        minutes = minutes % 60;
+        return QString("-%1:%2:%3")
+            .arg(hours, 2, 10, QChar('0'))
+            .arg(minutes, 2, 10, QChar('0'))
+            .arg(seconds, 2, 10, QChar('0'));
+    }
+    else {
+        return QString("-%1:%2")
+            .arg(minutes, 2, 10, QChar('0'))
+            .arg(seconds, 2, 10, QChar('0'));
+    }
+}
+
+void Player::AddFolderToPlaylist(const QString& folderPath) {
     if (folderPath.isEmpty()) return;
 
     QDir dir(folderPath);
@@ -81,8 +110,8 @@ void Player::AddFolderToPlaylist(QString& folderPath) {
 
     QStringList nameFilters;
     nameFilters << "*.mp4" << "*.mkv" << "*.avi" << "*.flv"
-                << "*.mov" << "*.ts" << "*.mp3" << "*.wav"
-                << "*.jpg" << "*.png" << "*.jpeg";
+        << "*.mov" << "*.ts" << "*.mp3" << "*.wav"
+        << "*.jpg" << "*.png" << "*.jpeg";
 
     QFileInfoList fileList = dir.entryInfoList(nameFilters, QDir::Files, QDir::Name);
     if (fileList.isEmpty()) {
@@ -112,13 +141,6 @@ void Player::AddFolderToPlaylist(QString& folderPath) {
     ui.treeWidgetPlaylist->addTopLevelItem(folderItem);
     folderItem->setExpanded(true);
     ui.stackedWidget_2->setCurrentIndex(1);
-}
-
-QString Player::formatTime(qint64 ms) {
-    int totalSec = (int)(ms / 1000);
-    int min = totalSec / 60;
-    int sec = totalSec % 60;
-    return QString("%1:%2").arg(min, 2, 10, QChar('0')).arg(sec, 2, 10, QChar('0'));
 }
 
 void Player::mousePressEvent(QMouseEvent* event) { // 实现拖动标题栏移动窗口
@@ -181,8 +203,8 @@ void Player::OnDrawerBtnClickd() {
 }
 
 void Player::OnOpenFolderClicker() {
-    QString folderPath = QFileDialog::getExistingDirectory(this, "选择包含媒体文件的文件夹", QString(), 
-                         QFileDialog::ShowDirsOnly | QFileDialog::DontResolveSymlinks);
+    QString folderPath = QFileDialog::getExistingDirectory(this, "选择包含媒体文件的文件夹", QString(),
+        QFileDialog::ShowDirsOnly | QFileDialog::DontResolveSymlinks);
 
     if (!folderPath.isEmpty()) {
         AddFolderToPlaylist(folderPath);
@@ -217,6 +239,9 @@ void Player::OnProgressSeek(int targetSec) {
     if (m_videoDecoder) {
         m_videoDecoder->seek(sec);
     }
+
+    // 【新增】Seek 触发瞬间立刻刷新剩余时间，避免界面显示卡顿
+    ui.lblTime->setText(formatRemainingTime(sec, m_totalDurationSec));
 
     qDebug() << "音视频同时跳转到:" << sec << "秒";
 }
