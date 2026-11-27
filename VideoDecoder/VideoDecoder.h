@@ -29,14 +29,18 @@ public:
     // 跳转到指定秒数（例如 12.5 秒）
     void seek(double targetSec);
 
-    // 【新增】随时获取当前视频总时长（秒）
+    // 随时获取当前视频总时长（秒）
     double getDuration() const { return m_durationSec.load(); }
+
+    // 【新增：帧复制推流接口】允许外部模块直接推入视频帧（内部深拷贝并发射渲染）
+    void pushVideoFrame(const VideoFrame& frame);
+    void pushRgbData(const uint8_t* data, int size, int width, int height, double pts = 0.0);
 
 signals:
     // 核心信号：每解出一帧，就将此帧抛给 UI 线程中的 OpenGL 进行渲染
     void frameReady(const VideoFrame& frame);
 
-    // 【新增】成功解析出媒体总时长时抛出（单位：秒）
+    // 成功解析出媒体总时长时抛出（单位：秒）
     void sigDurationChanged(double totalSec);
 
 protected:
@@ -50,7 +54,7 @@ private:
     std::atomic<bool> m_seekReq{ false };
     std::atomic<double> m_seekTargetSec{ 0.0 };
 
-    // 【新增】保存媒体总时长
+    // 保存媒体总时长
     std::atomic<double> m_durationSec{ 0.0 };
 
     struct VideoDecoderPrivate;

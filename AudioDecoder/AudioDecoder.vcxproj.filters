@@ -23,16 +23,18 @@
     </Filter>
   </ItemGroup>
   <ItemGroup>
-    <QtMoc Include="AudioDecoder.h">
+    <ClInclude Include="audiodecoder_global.h">
       <Filter>Header Files</Filter>
-    </QtMoc>
+    </ClInclude>
+  </ItemGroup>
+  <ItemGroup>
     <ClCompile Include="AudioDecoder.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="audiodecoder_global.h">
+    <QtMoc Include="AudioDecoder.h">
       <Filter>Header Files</Filter>
-    </ClInclude>
+    </QtMoc>
   </ItemGroup>
 </Project>

@@ -103,7 +103,12 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <QtMoc Include="AudioDecoder.h" />
-    <ClCompile Include="AudioDecoder.cpp" />
+    <ClCompile Include="AudioDecoder.cpp">
+      <DynamicSource Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">input</DynamicSource>
+      <QtMocFileName Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">%(Filename).moc</QtMocFileName>
+      <DynamicSource Condition="'$(Configuration)|$(Platform)'=='Release|x64'">input</DynamicSource>
+      <QtMocFileName Condition="'$(Configuration)|$(Platform)'=='Release|x64'">%(Filename).moc</QtMocFileName>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="audiodecoder_global.h" />

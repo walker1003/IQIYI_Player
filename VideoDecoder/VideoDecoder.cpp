@@ -1,5 +1,6 @@
 #include "VideoDecoder.h"
 #include <QDebug>
+#include <chrono>
 
 // 仅在 .cpp 内部引入 FFmpeg
 extern "C" {
@@ -54,6 +55,27 @@ void VideoDecoder::seek(double targetSec) {
     m_seekReq = true; // 发起异步跳转请求
 }
 
+// 【新增：帧复制推流接口实现】
+void VideoDecoder::pushVideoFrame(const VideoFrame& frame) {
+    if (frame.rgbData.empty() || frame.width <= 0 || frame.height <= 0) return;
+
+    // 进行帧复制（深拷贝），发射给 OpenGL
+    VideoFrame copiedFrame = frame;
+    emit frameReady(copiedFrame);
+}
+
+void VideoDecoder::pushRgbData(const uint8_t* data, int size, int width, int height, double pts) {
+    if (!data || size <= 0 || width <= 0 || height <= 0) return;
+
+    VideoFrame vFrame;
+    vFrame.width = width;
+    vFrame.height = height;
+    vFrame.pts = pts;
+    vFrame.rgbData.assign(data, data + size); // 深拷贝像素缓存
+
+    emit frameReady(vFrame);
+}
+
 void VideoDecoder::run() {
     AVFormatContext* fmtCtx = nullptr;
     AVCodecContext* codecCtx = nullptr;
@@ -90,20 +112,17 @@ void VideoDecoder::run() {
 
     AVStream* videoStream = fmtCtx->streams[videoStreamIdx];
 
-    // ==================== 【核心新增：计算并抛出总时长】 ====================
+    // 计算并抛出总时长
     double totalSec = 0.0;
     if (fmtCtx->duration != AV_NOPTS_VALUE) {
-        // FFmpeg 的 duration 单位为微秒 (AV_TIME_BASE)
         totalSec = fmtCtx->duration / static_cast<double>(AV_TIME_BASE);
     }
     else if (videoStream->duration != AV_NOPTS_VALUE) {
-        // 备选方案：通过视频流自身时间基准计算
         totalSec = videoStream->duration * av_q2d(videoStream->time_base);
     }
 
     m_durationSec = totalSec;
-    emit sigDurationChanged(totalSec); // 通知 Player 界面初始化进度条与剩余时间
-    // ======================================================================
+    emit sigDurationChanged(totalSec);
 
     AVCodecParameters* codecPar = videoStream->codecpar;
     const AVCodec* codec = avcodec_find_decoder(codecPar->codec_id);
@@ -148,22 +167,20 @@ void VideoDecoder::run() {
     );
 
     bool isEof = false;
-
-    // 记录 Seek 之后是否处于“追赶目标时间”的状态
     bool isSeeking = false;
     double seekTargetTime = 0.0;
 
+    // 3. 视频流式解码循环
     while (!m_stopFlag) {
         // ==================== A. 处理 Seek 跳转 ====================
         if (m_seekReq) {
             seekTargetTime = m_seekTargetSec.load();
             int64_t targetTimestamp = (int64_t)(seekTargetTime / av_q2d(videoStream->time_base));
 
-            // 定位到前一个关键帧
             if (av_seek_frame(fmtCtx, videoStreamIdx, targetTimestamp, AVSEEK_FLAG_BACKWARD) >= 0) {
                 avcodec_flush_buffers(codecCtx);
                 isEof = false;
-                isSeeking = true; // 标记：开始快进滤除关键帧到目标点之间的多余帧
+                isSeeking = true;
             }
             m_seekReq = false;
         }
@@ -174,7 +191,6 @@ void VideoDecoder::run() {
             continue;
         }
 
-        // 记录解码开始时刻
         auto startTime = std::chrono::steady_clock::now();
 
         // ==================== C. 正常读取与解码 ====================
@@ -194,15 +210,13 @@ void VideoDecoder::run() {
                         pts = frame->pts * av_q2d(videoStream->time_base);
                     }
 
-                    // 【核心优化 1：精准 Seek 过滤】
-                    // 如果刚 Seek 完，且当前帧还没到目标时间（比如目标15秒，当前才解到12秒）
-                    // 则跳过色彩转换和渲染，直接解下一帧，直到追上目标时间！
+                    // 精准 Seek 过滤
                     if (isSeeking) {
                         if (pts < seekTargetTime) {
-                            continue; // 默默解码建立参考帧，但不显示！彻底杜绝进度条倒退回弹！
+                            continue;
                         }
                         else {
-                            isSeeking = false; // 追上了，恢复正常播放！
+                            isSeeking = false;
                         }
                     }
 
@@ -212,21 +226,14 @@ void VideoDecoder::run() {
                         0, height, frameRGB->data, frameRGB->linesize
                     );
 
-                    VideoFrame vFrame;
-                    vFrame.width = width;
-                    vFrame.height = height;
-                    vFrame.pts = pts;
-                    vFrame.rgbData.assign(rgbBuffer.begin(), rgbBuffer.end());
+                    // 【使用统一推流接口】深拷贝并发射给 OpenGL 渲染
+                    pushRgbData(rgbBuffer.data(), numBytes, width, height, pts);
 
-                    emit frameReady(vFrame);
-
-                    // 【核心优化 2：扣除解码耗时的平滑节奏控制】
+                    // 扣除解码耗时的平滑节奏控制
                     auto endTime = std::chrono::steady_clock::now();
                     int64_t decodeCostMs = std::chrono::duration_cast<std::chrono::milliseconds>(endTime - startTime).count();
 
-                    // 剩余该睡的时间 = 理论帧间隔 - 实际解码花了的时间
                     int64_t sleepMs = defaultFrameDurationMs - decodeCostMs;
-
                     if (sleepMs > 0) {
                         int64_t elapsed = 0;
                         while (elapsed < sleepMs && !m_stopFlag && !m_seekReq) {
@@ -234,7 +241,6 @@ void VideoDecoder::run() {
                             elapsed += 2;
                         }
                     }
-                    // 如果 sleepMs <= 0 说明解码已经落后了，直接不睡，全力解下一帧！
 
                     startTime = std::chrono::steady_clock::now();
                 }

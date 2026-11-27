@@ -3,11 +3,9 @@
 #include <vector>
 #include <mutex>
 
-// SDL 相关定义与头文件（仅在 .cpp 内部使用）
 #define SDL_MAIN_HANDLED
 #include <SDL.h>
 
-// FFmpeg 相关头文件
 extern "C" {
 #include <libavformat/avformat.h>
 #include <libavcodec/avcodec.h>
@@ -19,7 +17,6 @@ extern "C" {
 #pragma comment(lib, "SDL2.lib")
 #pragma comment(lib, "swresample.lib")
 
-// 内部实现结构体
 struct AudioDecoder::AudioDecoderPrivate {
     SDL_AudioDeviceID audioDevice = 0;
     std::vector<uint8_t> pcmBuffer;
@@ -30,6 +27,9 @@ AudioDecoder::AudioDecoder(QObject* parent)
     : QThread(parent)
     , d(new AudioDecoderPrivate())
 {
+    // 【新增】注册 AudioFrame 元类型，支持跨线程信号槽
+    qRegisterMetaType<AudioFrame>("AudioFrame");
+
     if (SDL_Init(SDL_INIT_AUDIO) < 0) {
         qDebug() << "SDL 初始化失败:" << SDL_GetError();
     }
@@ -65,11 +65,34 @@ void AudioDecoder::stop() {
     }
 }
 
-// 【新增】外部调用的 seek 接口
 void AudioDecoder::seek(double targetSec) {
     if (targetSec < 0.0) targetSec = 0.0;
     m_seekTargetSec = targetSec;
-    m_seekReq = true; // 发起跳转请求，由 run 线程安全处理
+    m_seekReq = true;
+}
+
+// 【新增实现：帧复制推流接口，带缓冲区满载等待控制】
+void AudioDecoder::pushPcmData(const uint8_t* data, int len) {
+    if (!data || len <= 0) return;
+
+    while (!m_stopFlag && !m_seekReq) {
+        {
+            std::lock_guard<std::mutex> locker(d->bufferMutex);
+            // 维持约 1 秒左右的音频队列（44100 * 2通道 * 2字节）
+            if (d->pcmBuffer.size() < 44100 * 4) {
+                // 执行帧复制（深拷贝）入队
+                d->pcmBuffer.insert(d->pcmBuffer.end(), data, data + len);
+                break;
+            }
+        }
+        QThread::msleep(5);
+    }
+}
+
+void AudioDecoder::pushAudioFrame(const AudioFrame& frame) {
+    if (!frame.pcmData.empty()) {
+        pushPcmData(frame.pcmData.data(), static_cast<int>(frame.pcmData.size()));
+    }
 }
 
 void AudioDecoder::audioCallback(void* userdata, unsigned char* stream, int len) {
@@ -186,26 +209,21 @@ void AudioDecoder::run() {
     while (!m_stopFlag) {
         // ==================== 1. 处理 Seek 请求 ====================
         if (m_seekReq) {
-            // 计算音频流时间基准对应的时间戳
             int64_t targetTimestamp = (int64_t)(m_seekTargetSec / av_q2d(audioStream->time_base));
 
-            // 执行跳转（AVSEEK_FLAG_BACKWARD 定位到前一个关键帧）
             if (av_seek_frame(fmtCtx, audioStreamIdx, targetTimestamp, AVSEEK_FLAG_BACKWARD) >= 0) {
-                // 【核心】冲刷解码器缓存，清空旧数据
                 avcodec_flush_buffers(codecCtx);
 
-                // 【核心】清空声卡缓冲区，立即停止播放旧数据
                 std::lock_guard<std::mutex> locker(d->bufferMutex);
                 d->pcmBuffer.clear();
 
-                isEof = false; // 重置 EOF 状态，允许继续读取
+                isEof = false;
             }
             m_seekReq = false;
         }
 
         // ==================== 2. 处理播放结束等待 ====================
         if (isEof) {
-            // 已读完所有文件数据，等待用户 Seek 回跳或停止
             QThread::msleep(10);
             continue;
         }
@@ -214,7 +232,7 @@ void AudioDecoder::run() {
         int ret = av_read_frame(fmtCtx, packet);
         if (ret < 0) {
             if (ret == AVERROR_EOF) {
-                isEof = true; // 到达末尾
+                isEof = true;
             }
             continue;
         }
@@ -233,18 +251,22 @@ void AudioDecoder::run() {
                     if (realOutSamples > 0) {
                         int pcmSize = realOutSamples * 2 * sizeof(int16_t);
 
-                        // 控制缓冲队列大小，生产过剩时微休眠
-                        // 当有 seek 请求时立即 break 退出休眠，保证 Seek 响应极速
-                        while (!m_stopFlag && !m_seekReq) {
-                            {
-                                std::lock_guard<std::mutex> locker(d->bufferMutex);
-                                if (d->pcmBuffer.size() < 44100 * 4) { // 限制约 1 秒缓存
-                                    d->pcmBuffer.insert(d->pcmBuffer.end(), outBuffer, outBuffer + pcmSize);
-                                    break;
-                                }
-                            }
-                            QThread::msleep(5);
+                        // 【新增】计算音频时间戳
+                        double pts = 0.0;
+                        if (frame->pts != AV_NOPTS_VALUE) {
+                            pts = frame->pts * av_q2d(audioStream->time_base);
                         }
+
+                        // 【新增：发射帧复制信号】深拷贝给外部观察者
+                        AudioFrame aFrame;
+                        aFrame.pcmData.assign(outBuffer, outBuffer + pcmSize);
+                        aFrame.sampleRate = outSampleRate;
+                        aFrame.channels = 2;
+                        aFrame.pts = pts;
+                        emit frameReady(aFrame);
+
+                        // 【使用统一推流接口】将数据复制推入 SDL 播放队列
+                        pushPcmData(outBuffer, pcmSize);
                     }
                 }
             }

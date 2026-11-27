@@ -57,7 +57,7 @@ void Player::InitUI() {
         m_totalDurationSec = totalSec;
         ui.sliderProgress->setRange(0, static_cast<int>(totalSec));
         ui.lblTime->setText(formatRemainingTime(0.0, m_totalDurationSec));
-        });
+    });
 
     // 核心信号槽：VideoDecoder 解出一帧，送 OpenGL 绘制，并实时刷新剩余时间与进度条
     connect(m_videoDecoder, &VideoDecoder::frameReady, this, [this](const VideoFrame& frame) {
@@ -71,7 +71,7 @@ void Player::InitUI() {
         if (!ui.sliderProgress->isSliderDown()) {
             ui.sliderProgress->setValue(static_cast<int>(frame.pts));
         }
-        });
+    });
 }
 
 // 【新增】只计算并格式化剩余时间函数
