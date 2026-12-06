@@ -11,6 +11,8 @@ Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "AudioDecoder", "AudioDecode
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "VideoDecoder", "VideoDecoder\VideoDecoder.vcxproj", "{E0B2C41A-53D1-4952-9802-985E52EF5A04}"
 EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "NDIManager", "NDIManager\NDIManager.vcxproj", "{451F7655-8D24-4B9A-83B8-01F37C8B7026}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|x64 = Debug|x64
@@ -33,6 +35,10 @@ Global
 		{E0B2C41A-53D1-4952-9802-985E52EF5A04}.Debug|x64.Build.0 = Debug|x64
 		{E0B2C41A-53D1-4952-9802-985E52EF5A04}.Release|x64.ActiveCfg = Release|x64
 		{E0B2C41A-53D1-4952-9802-985E52EF5A04}.Release|x64.Build.0 = Release|x64
+		{451F7655-8D24-4B9A-83B8-01F37C8B7026}.Debug|x64.ActiveCfg = Debug|x64
+		{451F7655-8D24-4B9A-83B8-01F37C8B7026}.Debug|x64.Build.0 = Debug|x64
+		{451F7655-8D24-4B9A-83B8-01F37C8B7026}.Release|x64.ActiveCfg = Release|x64
+		{451F7655-8D24-4B9A-83B8-01F37C8B7026}.Release|x64.Build.0 = Release|x64
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

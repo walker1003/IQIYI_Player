@@ -95,6 +95,33 @@ void AudioDecoder::pushAudioFrame(const AudioFrame& frame) {
     }
 }
 
+void AudioDecoder::startExternalAudio(int sampleRate, int channels) {
+    stop();
+    wait();
+
+    m_stopFlag = false;
+    m_seekReq = false;
+
+    SDL_AudioSpec wantedSpec;
+    SDL_zero(wantedSpec);
+    wantedSpec.freq = sampleRate;
+    wantedSpec.format = AUDIO_S16SYS;
+    wantedSpec.channels = static_cast<Uint8>(channels);
+    wantedSpec.samples = 1024;
+    wantedSpec.callback = reinterpret_cast<SDL_AudioCallback>(audioCallback);
+    wantedSpec.userdata = this;
+
+    if (d->audioDevice > 0) {
+        SDL_CloseAudioDevice(d->audioDevice);
+    }
+    d->audioDevice = SDL_OpenAudioDevice(nullptr, 0, &wantedSpec, nullptr, 0);
+    if (d->audioDevice > 0) {
+        std::lock_guard<std::mutex> locker(d->bufferMutex);
+        d->pcmBuffer.clear();
+        SDL_PauseAudioDevice(d->audioDevice, 0); // 立刻激活声卡拉取
+    }
+}
+
 void AudioDecoder::audioCallback(void* userdata, unsigned char* stream, int len) {
     AudioDecoder* decoder = static_cast<AudioDecoder*>(userdata);
     decoder->readPcmData(stream, len);

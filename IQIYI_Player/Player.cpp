@@ -2,6 +2,7 @@
 #include "../ImageDecoder/ImageDecoder.h"
 #include "../AudioDecoder/AudioDecoder.h"
 #include "../VideoDecoder/VideoDecoder.h"
+#include "../NDIManager/NDIManager.h"
 
 Player::Player(QWidget* parent) : QMainWindow(parent)
 {
@@ -39,8 +40,17 @@ void Player::InitUI() {
     ui.treeWidgetPlaylist->setIndentation(18);
     ui.treeWidgetPlaylist->setFocusPolicy(Qt::NoFocus);
 
+    // 在 Player 构造函数 / InitUI() 中初始化
+    m_ndiManager = new NDIManager(this);
+    m_ndiManager->startSend("IQIYI_Player_Live");
+
     // 1. 初始化播放器
     m_audioDecoder = new AudioDecoder(this);
+
+    connect(m_audioDecoder, &AudioDecoder::frameReady, this, [this](const AudioFrame& frame) {
+        // 如果开启了 NDI 推流，顺便将声音推送到局域网！
+        m_ndiManager->sendAudioFrame(frame.pcmData.data(), (int)frame.pcmData.size(), frame.sampleRate, frame.channels);
+        });
 
     // 2. 双击播放列表里的文件（无论是 MP3 还是带有音频的 MP4 视频）
     connect(ui.treeWidgetPlaylist, &QTreeWidget::itemDoubleClicked, this, [this](QTreeWidgetItem* item, int column) {
@@ -71,7 +81,29 @@ void Player::InitUI() {
         if (!ui.sliderProgress->isSliderDown()) {
             ui.sliderProgress->setValue(static_cast<int>(frame.pts));
         }
+
+        // 4. 如果开启了 NDI 推流，顺便将画面推送到局域网！
+        m_ndiManager->sendVideoFrame(frame.rgbData.data(), frame.width, frame.height);
     });
+
+    // ==================== 【场景二：NDI 拉流（接收局域网其他电脑的画面和声音）】 ====================
+    /*
+    connect(m_ndiManager, &NDIManager::sigVideoReceived, this, [this](std::vector<uint8_t> rgb24, int w, int h) {
+        // 直接使用之前预留好的推流接口，驱动 OpenGL 上屏！
+        m_videoDecoder->pushRgbData(rgb24.data(), (int)rgb24.size(), w, h);
+     });
+
+    connect(m_ndiManager, &NDIManager::sigAudioReceived, this, [this](std::vector<uint8_t> pcm16, int sampleRate, int channels) {
+        // 确保第一次收到音频或采样率变化时打开匹配采样率（如 48000Hz）的声卡
+        static int currentRate = 0;
+        if (currentRate != sampleRate) {
+            m_audioDecoder->startExternalAudio(sampleRate, channels);
+            currentRate = sampleRate;
+        }
+        // 直接使用之前预留好的推流接口，驱动 SDL 扬声器发声！
+        m_audioDecoder->pushPcmData(pcm16.data(), (int)pcm16.size());
+    });
+    */
 }
 
 // 【新增】只计算并格式化剩余时间函数
