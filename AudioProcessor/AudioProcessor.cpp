@@ -1,4 +1,4 @@
-#include "AudioDecoder.h"
+#include "AudioProcessor.h"
 #include <QDebug>
 #include <vector>
 #include <mutex>
@@ -17,17 +17,17 @@ extern "C" {
 #pragma comment(lib, "SDL2.lib")
 #pragma comment(lib, "swresample.lib")
 
-struct AudioDecoder::AudioDecoderPrivate {
+struct AudioProcessor::AudioDecoderPrivate {
     SDL_AudioDeviceID audioDevice = 0;
     std::vector<uint8_t> pcmBuffer;
     std::mutex bufferMutex;
 };
 
-AudioDecoder::AudioDecoder(QObject* parent)
+AudioProcessor::AudioProcessor(QObject* parent)
     : QThread(parent)
     , d(new AudioDecoderPrivate())
 {
-    // 【新增】注册 AudioFrame 元类型，支持跨线程信号槽
+    // 注册 AudioFrame 元类型，支持跨线程信号槽
     qRegisterMetaType<AudioFrame>("AudioFrame");
 
     if (SDL_Init(SDL_INIT_AUDIO) < 0) {
@@ -35,7 +35,7 @@ AudioDecoder::AudioDecoder(QObject* parent)
     }
 }
 
-AudioDecoder::~AudioDecoder() {
+AudioProcessor::~AudioProcessor() {
     stop();
     wait();
 
@@ -48,7 +48,7 @@ AudioDecoder::~AudioDecoder() {
     d = nullptr;
 }
 
-void AudioDecoder::playFile(const QString& filePath) {
+void AudioProcessor::playFile(const QString& filePath) {
     stop();
     wait();
 
@@ -58,21 +58,21 @@ void AudioDecoder::playFile(const QString& filePath) {
     start();
 }
 
-void AudioDecoder::stop() {
+void AudioProcessor::stop() {
     m_stopFlag = true;
     if (d && d->audioDevice > 0) {
         SDL_PauseAudioDevice(d->audioDevice, 1);
     }
 }
 
-void AudioDecoder::seek(double targetSec) {
+void AudioProcessor::seek(double targetSec) {
     if (targetSec < 0.0) targetSec = 0.0;
     m_seekTargetSec = targetSec;
     m_seekReq = true;
 }
 
-// 【新增实现：帧复制推流接口，带缓冲区满载等待控制】
-void AudioDecoder::pushPcmData(const uint8_t* data, int len) {
+// 帧复制推流接口，带缓冲区满载等待控制
+void AudioProcessor::pushPcmData(const uint8_t* data, int len) {
     if (!data || len <= 0) return;
 
     while (!m_stopFlag && !m_seekReq) {
@@ -89,13 +89,13 @@ void AudioDecoder::pushPcmData(const uint8_t* data, int len) {
     }
 }
 
-void AudioDecoder::pushAudioFrame(const AudioFrame& frame) {
+void AudioProcessor::pushAudioFrame(const AudioFrame& frame) {
     if (!frame.pcmData.empty()) {
         pushPcmData(frame.pcmData.data(), static_cast<int>(frame.pcmData.size()));
     }
 }
 
-void AudioDecoder::startExternalAudio(int sampleRate, int channels) {
+void AudioProcessor::startExternalAudio(int sampleRate, int channels) {
     stop();
     wait();
 
@@ -122,12 +122,12 @@ void AudioDecoder::startExternalAudio(int sampleRate, int channels) {
     }
 }
 
-void AudioDecoder::audioCallback(void* userdata, unsigned char* stream, int len) {
-    AudioDecoder* decoder = static_cast<AudioDecoder*>(userdata);
+void AudioProcessor::audioCallback(void* userdata, unsigned char* stream, int len) {
+    AudioProcessor* decoder = static_cast<AudioProcessor*>(userdata);
     decoder->readPcmData(stream, len);
 }
 
-void AudioDecoder::readPcmData(unsigned char* stream, int len) {
+void AudioProcessor::readPcmData(unsigned char* stream, int len) {
     SDL_memset(stream, 0, len);
 
     std::lock_guard<std::mutex> locker(d->bufferMutex);
@@ -140,7 +140,7 @@ void AudioDecoder::readPcmData(unsigned char* stream, int len) {
     d->pcmBuffer.erase(d->pcmBuffer.begin(), d->pcmBuffer.begin() + copyLen);
 }
 
-void AudioDecoder::run() {
+void AudioProcessor::run() {
     AVFormatContext* fmtCtx = nullptr;
     AVCodecContext* codecCtx = nullptr;
     SwrContext* swrCtx = nullptr;
@@ -234,7 +234,7 @@ void AudioDecoder::run() {
 
     // 解码主循环
     while (!m_stopFlag) {
-        // ==================== 1. 处理 Seek 请求 ====================
+        // 处理 Seek 请求
         if (m_seekReq) {
             int64_t targetTimestamp = (int64_t)(m_seekTargetSec / av_q2d(audioStream->time_base));
 
@@ -249,13 +249,13 @@ void AudioDecoder::run() {
             m_seekReq = false;
         }
 
-        // ==================== 2. 处理播放结束等待 ====================
+        // 处理播放结束等待
         if (isEof) {
             QThread::msleep(10);
             continue;
         }
 
-        // ==================== 3. 正常读取与解码数据包 ====================
+        // 正常读取与解码数据包
         int ret = av_read_frame(fmtCtx, packet);
         if (ret < 0) {
             if (ret == AVERROR_EOF) {
@@ -278,13 +278,13 @@ void AudioDecoder::run() {
                     if (realOutSamples > 0) {
                         int pcmSize = realOutSamples * 2 * sizeof(int16_t);
 
-                        // 【新增】计算音频时间戳
+                        // 计算音频时间戳
                         double pts = 0.0;
                         if (frame->pts != AV_NOPTS_VALUE) {
                             pts = frame->pts * av_q2d(audioStream->time_base);
                         }
 
-                        // 【新增：发射帧复制信号】深拷贝给外部观察者
+                        // 发射帧复制信号，深拷贝给外部观察者
                         AudioFrame aFrame;
                         aFrame.pcmData.assign(outBuffer, outBuffer + pcmSize);
                         aFrame.sampleRate = outSampleRate;
@@ -292,7 +292,7 @@ void AudioDecoder::run() {
                         aFrame.pts = pts;
                         emit frameReady(aFrame);
 
-                        // 【使用统一推流接口】将数据复制推入 SDL 播放队列
+                        // 使用统一推流接口，将数据复制推入 SDL 播放队列
                         pushPcmData(outBuffer, pcmSize);
                     }
                 }

@@ -1,6 +1,10 @@
-#if defined(NDIMANAGER_EXPORTS) || defined(NDIMANAGER_LIB)
-#define NDIMANAGER_API __declspec(dllexport)
+#pragma once
+
+#include <QtCore/QObject>
+
+#if defined(NDIMANAGER_EXPORTS)
+#define NDIMANAGER_API Q_DECL_EXPORT
 #else
-#define NDIMANAGER_API __declspec(dllimport)
+#define NDIMANAGER_API Q_DECL_IMPORT
 #pragma comment(lib, "NDIManager.lib")
 #endif

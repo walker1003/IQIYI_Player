@@ -1,20 +1,23 @@
 ﻿#include "Player.h"
-#include "../ImageDecoder/ImageDecoder.h"
-#include "../AudioDecoder/AudioDecoder.h"
-#include "../VideoDecoder/VideoDecoder.h"
-#include "../NDIManager/NDIManager.h"
+#include "ImageProcessor/ImageProcessor.h"
+#include "AudioProcessor/AudioProcessor.h"
+#include "VideoProcessor/VideoProcessor.h"
+#include "NDIManager/NDIManager.h"
 
 Player::Player(QWidget* parent) : QMainWindow(parent)
 {
     ui.setupUi(this);
     InitUI();
 
-    connect(ui.btnClose, &QPushButton::clicked, this, &Player::close); // 关联标题栏按钮到窗体槽函数
-    connect(ui.btnMin, &QPushButton::clicked, this, &Player::showMinimized);
-    connect(ui.btnMax, &QPushButton::clicked, this, &Player::OnMaxBtnClickd);
-    connect(ui.btnOpen, &QPushButton::clicked, this, &Player::OnOpenBtnClickd); // 构造函数中连接点击事件
-    connect(ui.btnAddFile, &QPushButton::clicked, this, &Player::OnOpenBtnClickd); // 构造函数中连接点击事件
+    connect(ui.btnPin, &QPushButton::clicked, this, &Player::OnPinBtnClicked);
+    connect(ui.btnMin, &QPushButton::clicked, this, &Player::OnMinBtnClicked);
+    connect(ui.btnMax, &QPushButton::clicked, this, &Player::OnMaxBtnClicked);
+    connect(ui.btnClose, &QPushButton::clicked, this, &Player::OnCloseBtnClicked);          
+
+    connect(ui.btnOpen, &QPushButton::clicked, this, &Player::OnOpenBtnClickd);
+    connect(ui.btnAddFile, &QPushButton::clicked, this, &Player::OnOpenBtnClickd);
     connect(ui.btnDrawer, &QPushButton::clicked, this, &Player::OnDrawerBtnClickd);
+
     connect(ui.btnListAdd, &QPushButton::clicked, this, &Player::OnOpenFolderClicker);
     connect(ui.sliderProgress, &PlayerSlider::sigProgressSeek, this, &Player::OnProgressSeek); // 监听用户点击进度条事件
 }
@@ -45,9 +48,9 @@ void Player::InitUI() {
     m_ndiManager->startSend("IQIYI_Player_Live");
 
     // 1. 初始化播放器
-    m_audioDecoder = new AudioDecoder(this);
+    m_audioProcessor = new AudioProcessor(this);
 
-    connect(m_audioDecoder, &AudioDecoder::frameReady, this, [this](const AudioFrame& frame) {
+    connect(m_audioProcessor, &AudioProcessor::frameReady, this, [this](const AudioFrame& frame) {
         // 如果开启了 NDI 推流，顺便将声音推送到局域网！
         m_ndiManager->sendAudioFrame(frame.pcmData.data(), (int)frame.pcmData.size(), frame.sampleRate, frame.channels);
         });
@@ -60,53 +63,53 @@ void Player::InitUI() {
         }
         });
 
-    m_videoDecoder = new VideoDecoder(this);
+    m_videoProcessor = new VideoProcessor(this);
 
-    // 【新增】接收视频总时长信号，初始化进度条最大值与剩余时间初值
-    connect(m_videoDecoder, &VideoDecoder::sigDurationChanged, this, [this](double totalSec) {
+    // 接收视频总时长信号，初始化进度条最大值与剩余时间初值
+    connect(m_videoProcessor, &VideoProcessor::sigDurationChanged, this, [this](double totalSec) {
         m_totalDurationSec = totalSec;
         ui.sliderProgress->setRange(0, static_cast<int>(totalSec));
         ui.lblTime->setText(formatRemainingTime(0.0, m_totalDurationSec));
     });
 
-    // 核心信号槽：VideoDecoder 解出一帧，送 OpenGL 绘制，并实时刷新剩余时间与进度条
-    connect(m_videoDecoder, &VideoDecoder::frameReady, this, [this](const VideoFrame& frame) {
-        // 1. 渲染画面
+    // 核心信号槽：VideoProcessor 解出一帧，送 OpenGL 绘制，并实时刷新剩余时间与进度条
+    connect(m_videoProcessor, &VideoProcessor::frameReady, this, [this](const VideoFrame& frame) {
+        // 渲染画面
         ui.openGLWidget->renderFrame(frame.rgbData, frame.width, frame.height);
 
-        // 2. 刷新倒计时剩余时间
+        // 刷新倒计时剩余时间
         ui.lblTime->setText(formatRemainingTime(frame.pts, m_totalDurationSec));
 
-        // 3. 用户未拖拽进度条时，正常推进滑块位置
+        // 用户未拖拽进度条时，正常推进滑块位置
         if (!ui.sliderProgress->isSliderDown()) {
             ui.sliderProgress->setValue(static_cast<int>(frame.pts));
         }
 
-        // 4. 如果开启了 NDI 推流，顺便将画面推送到局域网！
+        // 如果开启了 NDI 推流，将画面推送到局域网
         m_ndiManager->sendVideoFrame(frame.rgbData.data(), frame.width, frame.height);
     });
-
-    // ==================== 【场景二：NDI 拉流（接收局域网其他电脑的画面和声音）】 ====================
+    
     /*
+    // ==================== 【场景二：NDI 拉流（接收局域网其他电脑的画面和声音）】 ====================
     connect(m_ndiManager, &NDIManager::sigVideoReceived, this, [this](std::vector<uint8_t> rgb24, int w, int h) {
         // 直接使用之前预留好的推流接口，驱动 OpenGL 上屏！
-        m_videoDecoder->pushRgbData(rgb24.data(), (int)rgb24.size(), w, h);
+        m_videoProcessor->pushRgbData(rgb24.data(), (int)rgb24.size(), w, h);
      });
 
     connect(m_ndiManager, &NDIManager::sigAudioReceived, this, [this](std::vector<uint8_t> pcm16, int sampleRate, int channels) {
         // 确保第一次收到音频或采样率变化时打开匹配采样率（如 48000Hz）的声卡
         static int currentRate = 0;
         if (currentRate != sampleRate) {
-            m_audioDecoder->startExternalAudio(sampleRate, channels);
+            m_audioProcessor->startExternalAudio(sampleRate, channels);
             currentRate = sampleRate;
         }
         // 直接使用之前预留好的推流接口，驱动 SDL 扬声器发声！
-        m_audioDecoder->pushPcmData(pcm16.data(), (int)pcm16.size());
+        m_audioProcessor->pushPcmData(pcm16.data(), (int)pcm16.size());
     });
     */
 }
 
-// 【新增】只计算并格式化剩余时间函数
+// 只计算并格式化剩余时间函数
 QString Player::formatRemainingTime(double currentSec, double totalSec) {
     if (totalSec <= 0.0) {
         return "-00:00";
@@ -189,7 +192,15 @@ void Player::mouseMoveEvent(QMouseEvent* event) {
     }
 }
 
-void Player::OnMaxBtnClickd() {
+void Player::OnPinBtnClicked() {
+
+}
+
+void Player::OnMinBtnClicked() {
+    showMinimized();
+}
+
+void Player::OnMaxBtnClicked() {
     if (isMaximized()) {
         showNormal();
     }
@@ -198,38 +209,40 @@ void Player::OnMaxBtnClickd() {
     }
 }
 
+void Player::OnCloseBtnClicked() {
+    close();
+}
+
 void Player::OnOpenBtnClickd() {
     QString filePath = QFileDialog::getOpenFileName(
         this, "选择图片", "", "图片文件 (*.jpg *.jpeg *.png *.bmp *.webp)"
     );
     if (filePath.isEmpty()) return;
 
-    // 1. 调用独立解码模块解码图片
-    ImageFrame frame = ImageDecoder::decode(filePath);
+    // 调用独立解码模块解码图片
+    ImageFrame frame = ImageProcessor::decode(filePath);
     if (!frame.isValid) {
         QMessageBox::warning(this, "错误", "FFmpeg 解码失败！");
         return;
     }
 
-    // 2. 切走欢迎页，显示 OpenGL 渲染页
+    // 切走欢迎页，显示 OpenGL 渲染页
     ui.stackedWidget->setCurrentIndex(1); // 切到第2页（OpenGL 所在页）
 
-    // 3. 将解码出的数据喂给 OpenGL 进行着色器渲染！
+    // 将解码出的数据喂给 OpenGL 进行着色器渲染！
     ui.openGLWidget->renderFrame(frame.rgbData, frame.width, frame.height);
 }
 
 void Player::OnDrawerBtnClickd() {
-    // 1. 获取当前显示状态并取反切换
+    // 获取当前显示状态并取反切换
     bool isVisible = ui.widgetPlaylist->isVisible();
     ui.widgetPlaylist->setVisible(!isVisible);
 
-    // 3. 动态切换 SVG 图标
+    // 动态切换 SVG 图标
     if (!isVisible) {
-        // 展开状态：箭头朝右 〉（提示点击可向右收回）
         ui.btnDrawer->setIcon(QIcon(":/IQIYI_Player/Icons/drawer_right.svg"));
     }
     else {
-        // 收起状态：箭头朝左 〈（提示点击可向左展开）
         ui.btnDrawer->setIcon(QIcon(":/IQIYI_Player/Icons/drawer_left.svg"));
     }
 }
@@ -246,15 +259,15 @@ void Player::OnOpenFolderClicker() {
 void Player::OnPlayMediaFile(const QString& filePath) {
     if (filePath.isEmpty()) return;
 
-    // 1. 切换到第 1 页（OpenGL 视频黑屏区）
+    // 切换到第 1 页（OpenGL 视频黑屏区）
     ui.stackedWidget->setCurrentIndex(1);
 
-    // 2. 将底部的播放按钮图标切为暂停图标（⏸）
+    // 将底部的播放按钮图标切为暂停图标（⏸）
     // ui.btnPlay->setIcon(...);
 
-    // 3. 同时启动音频播放与视频播放！
-    m_audioDecoder->playFile(filePath);
-    m_videoDecoder->playFile(filePath);
+    // 同时启动音频播放与视频播放！
+    m_audioProcessor->playFile(filePath);
+    m_videoProcessor->playFile(filePath);
 
     qDebug() << "正在播放音视频:" << filePath;
 }
@@ -262,17 +275,17 @@ void Player::OnPlayMediaFile(const QString& filePath) {
 void Player::OnProgressSeek(int targetSec) {
     double sec = (double)targetSec;
 
-    // 1. 音频跳转
-    if (m_audioDecoder) {
-        m_audioDecoder->seek(sec);
+    // 音频跳转
+    if (m_audioProcessor) {
+        m_audioProcessor->seek(sec);
     }
 
-    // 2. 视频同时跳转
-    if (m_videoDecoder) {
-        m_videoDecoder->seek(sec);
+    // 视频同时跳转
+    if (m_videoProcessor) {
+        m_videoProcessor->seek(sec);
     }
 
-    // 【新增】Seek 触发瞬间立刻刷新剩余时间，避免界面显示卡顿
+    // Seek 触发瞬间立刻刷新剩余时间，避免界面显示卡顿
     ui.lblTime->setText(formatRemainingTime(sec, m_totalDurationSec));
 
     qDebug() << "音视频同时跳转到:" << sec << "秒";

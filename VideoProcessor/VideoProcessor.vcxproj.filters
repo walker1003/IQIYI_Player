@@ -23,15 +23,15 @@
     </Filter>
   </ItemGroup>
   <ItemGroup>
-    <QtMoc Include="VideoDecoder.h">
+    <QtMoc Include="VideoProcessor.h">
       <Filter>Header Files</Filter>
     </QtMoc>
-    <ClCompile Include="VideoDecoder.cpp">
+    <ClCompile Include="VideoProcessor.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="videodecoder_global.h">
+    <ClInclude Include="videoprocessor_global.h">
       <Filter>Header Files</Filter>
     </ClInclude>
   </ItemGroup>

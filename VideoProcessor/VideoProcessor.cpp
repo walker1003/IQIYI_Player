@@ -1,4 +1,4 @@
-#include "VideoDecoder.h"
+#include "VideoProcessor.h"
 #include <QDebug>
 #include <chrono>
 
@@ -16,25 +16,25 @@ extern "C" {
 #pragma comment(lib, "avutil.lib")
 #pragma comment(lib, "swscale.lib")
 
-struct VideoDecoder::VideoDecoderPrivate {
+struct VideoProcessor::VideoDecoderPrivate {
     // 可存放私有扩展状态
 };
 
-VideoDecoder::VideoDecoder(QObject* parent)
+VideoProcessor::VideoProcessor(QObject* parent)
     : QThread(parent)
     , d(new VideoDecoderPrivate())
 {
     qRegisterMetaType<VideoFrame>("VideoFrame");
 }
 
-VideoDecoder::~VideoDecoder() {
+VideoProcessor::~VideoProcessor() {
     stop();
     wait();
     delete d;
     d = nullptr;
 }
 
-void VideoDecoder::playFile(const QString& filePath) {
+void VideoProcessor::playFile(const QString& filePath) {
     stop();
     wait();
 
@@ -45,18 +45,18 @@ void VideoDecoder::playFile(const QString& filePath) {
     start();
 }
 
-void VideoDecoder::stop() {
+void VideoProcessor::stop() {
     m_stopFlag = true;
 }
 
-void VideoDecoder::seek(double targetSec) {
+void VideoProcessor::seek(double targetSec) {
     if (targetSec < 0.0) targetSec = 0.0;
     m_seekTargetSec = targetSec;
     m_seekReq = true; // 发起异步跳转请求
 }
 
-// 【新增：帧复制推流接口实现】
-void VideoDecoder::pushVideoFrame(const VideoFrame& frame) {
+// 帧复制推流接口实现
+void VideoProcessor::pushVideoFrame(const VideoFrame& frame) {
     if (frame.rgbData.empty() || frame.width <= 0 || frame.height <= 0) return;
 
     // 进行帧复制（深拷贝），发射给 OpenGL
@@ -64,7 +64,7 @@ void VideoDecoder::pushVideoFrame(const VideoFrame& frame) {
     emit frameReady(copiedFrame);
 }
 
-void VideoDecoder::pushRgbData(const uint8_t* data, int size, int width, int height, double pts) {
+void VideoProcessor::pushRgbData(const uint8_t* data, int size, int width, int height, double pts) {
     if (!data || size <= 0 || width <= 0 || height <= 0) return;
 
     VideoFrame vFrame;
@@ -76,7 +76,7 @@ void VideoDecoder::pushRgbData(const uint8_t* data, int size, int width, int hei
     emit frameReady(vFrame);
 }
 
-void VideoDecoder::run() {
+void VideoProcessor::run() {
     AVFormatContext* fmtCtx = nullptr;
     AVCodecContext* codecCtx = nullptr;
     SwsContext* swsCtx = nullptr;
@@ -86,7 +86,7 @@ void VideoDecoder::run() {
 
     std::string pathStr = m_filePath.toStdString();
     if (avformat_open_input(&fmtCtx, pathStr.c_str(), nullptr, nullptr) != 0) {
-        qDebug() << "VideoDecoder: 无法打开文件:" << m_filePath;
+        qDebug() << "VideoProcessor: 无法打开文件:" << m_filePath;
         return;
     }
 
@@ -95,7 +95,7 @@ void VideoDecoder::run() {
         return;
     }
 
-    // 1. 查找视频流
+    // 查找视频流
     int videoStreamIdx = -1;
     for (unsigned int i = 0; i < fmtCtx->nb_streams; ++i) {
         if (fmtCtx->streams[i]->codecpar->codec_type == AVMEDIA_TYPE_VIDEO) {
@@ -105,7 +105,7 @@ void VideoDecoder::run() {
     }
 
     if (videoStreamIdx == -1) {
-        qDebug() << "VideoDecoder: 未找到视频流";
+        qDebug() << "VideoProcessor: 未找到视频流";
         avformat_close_input(&fmtCtx);
         return;
     }
@@ -144,7 +144,7 @@ void VideoDecoder::run() {
     double fps = (frameRate.num && frameRate.den) ? av_q2d(frameRate) : 25.0;
     int64_t defaultFrameDurationMs = (int64_t)(1000.0 / fps);
 
-    // 2. 初始化 SWS 图像色彩空间转换
+    // 初始化 SWS 图像色彩空间转换
     int width = codecCtx->width;
     int height = codecCtx->height;
 
@@ -170,9 +170,9 @@ void VideoDecoder::run() {
     bool isSeeking = false;
     double seekTargetTime = 0.0;
 
-    // 3. 视频流式解码循环
+    // 视频流式解码循环
     while (!m_stopFlag) {
-        // ==================== A. 处理 Seek 跳转 ====================
+        // 处理 Seek 跳转
         if (m_seekReq) {
             seekTargetTime = m_seekTargetSec.load();
             int64_t targetTimestamp = (int64_t)(seekTargetTime / av_q2d(videoStream->time_base));
@@ -185,7 +185,7 @@ void VideoDecoder::run() {
             m_seekReq = false;
         }
 
-        // ==================== B. 处理末尾保护 ====================
+        //  处理末尾保护
         if (isEof) {
             QThread::msleep(10);
             continue;
@@ -193,7 +193,7 @@ void VideoDecoder::run() {
 
         auto startTime = std::chrono::steady_clock::now();
 
-        // ==================== C. 正常读取与解码 ====================
+        // 正常读取与解码
         int ret = av_read_frame(fmtCtx, packet);
         if (ret < 0) {
             if (ret == AVERROR_EOF) isEof = true;
@@ -226,7 +226,7 @@ void VideoDecoder::run() {
                         0, height, frameRGB->data, frameRGB->linesize
                     );
 
-                    // 【使用统一推流接口】深拷贝并发射给 OpenGL 渲染
+                    // 使用统一推流接口，深拷贝并发射给 OpenGL 渲染
                     pushRgbData(rgbBuffer.data(), numBytes, width, height, pts);
 
                     // 扣除解码耗时的平滑节奏控制
@@ -249,7 +249,7 @@ void VideoDecoder::run() {
         av_packet_unref(packet);
     }
 
-    // 4. 清理内存
+    // 清理内存
     av_frame_free(&frameRGB);
     av_frame_free(&frame);
     av_packet_free(&packet);

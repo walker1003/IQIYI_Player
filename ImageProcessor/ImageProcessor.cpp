@@ -1,4 +1,4 @@
-#include "ImageDecoder.h"
+#include "ImageProcessor.h"
 #include <QDebug>
 
 extern "C" {
@@ -8,7 +8,7 @@ extern "C" {
 #include <libavutil/imgutils.h>
 }
 
-ImageFrame ImageDecoder::decode(const QString& filePath) {
+ImageFrame ImageProcessor::decode(const QString& filePath) {
     ImageFrame result;
     AVFormatContext* fmtCtx = nullptr;
     AVCodecContext* codecCtx = nullptr;
@@ -20,7 +20,7 @@ ImageFrame ImageDecoder::decode(const QString& filePath) {
 
     std::string pathStr = filePath.toStdString();
     if (avformat_open_input(&fmtCtx, pathStr.c_str(), nullptr, nullptr) != 0) {
-        qDebug() << "ImageDecoder: 打开文件失败:" << filePath;
+        qDebug() << "ImageProcessor: 打开文件失败:" << filePath;
         return result;
     }
 

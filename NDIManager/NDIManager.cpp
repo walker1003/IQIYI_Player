@@ -41,9 +41,7 @@ NDIManager::~NDIManager() {
     d = nullptr;
 }
 
-// =========================================================================
-// 1. 局域网发现 NDI 源
-// =========================================================================
+// 局域网发现 NDI 源
 QStringList NDIManager::findSources(int waitMs) {
     QStringList list;
 
@@ -66,9 +64,7 @@ QStringList NDIManager::findSources(int waitMs) {
     return list;
 }
 
-// =========================================================================
-// 2. NDI 推流 (Send)
-// =========================================================================
+// NDI 推流 (Send)
 bool NDIManager::startSend(const QString& streamName) {
     stopSend();
 
@@ -144,9 +140,7 @@ void NDIManager::sendAudioFrame(const uint8_t* pcm16Data, int bytesSize, int sam
     NDIlib_util_send_send_audio_interleaved_16s(d->sender, &audioFrame);
 }
 
-// =========================================================================
-// 3. NDI 拉流 (Receive)
-// =========================================================================
+// NDI 拉流 (Receive)
 bool NDIManager::startReceive(const QString& sourceName) {
     stopReceive();
 

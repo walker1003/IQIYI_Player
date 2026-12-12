@@ -3,13 +3,13 @@ Microsoft Visual Studio Solution File, Format Version 12.00
 # Visual Studio Version 17
 VisualStudioVersion = 17.9.34728.123
 MinimumVisualStudioVersion = 10.0.40219.1
-Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "Player", "IQIYI_Player\IQIYI_Player.vcxproj", "{85D294C6-B23F-4754-B700-E12DBF870AD8}"
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "Player", "Player\Player.vcxproj", "{85D294C6-B23F-4754-B700-E12DBF870AD8}"
 EndProject
-Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "ImageDecoder", "ImageDecoder\ImageDecoder.vcxproj", "{35261300-655B-4633-84EB-066EEC2E2B9B}"
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "ImageProcessor", "ImageProcessor\ImageProcessor.vcxproj", "{35261300-655B-4633-84EB-066EEC2E2B9B}"
 EndProject
-Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "AudioDecoder", "AudioDecoder\AudioDecoder.vcxproj", "{58A1B632-9D02-41F4-BAB1-532D86C54F61}"
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "AudioProcessor", "AudioProcessor\AudioProcessor.vcxproj", "{58A1B632-9D02-41F4-BAB1-532D86C54F61}"
 EndProject
-Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "VideoDecoder", "VideoDecoder\VideoDecoder.vcxproj", "{E0B2C41A-53D1-4952-9802-985E52EF5A04}"
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "VideoProcessor", "VideoProcessor\VideoProcessor.vcxproj", "{E0B2C41A-53D1-4952-9802-985E52EF5A04}"
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "NDIManager", "NDIManager\NDIManager.vcxproj", "{451F7655-8D24-4B9A-83B8-01F37C8B7026}"
 EndProject

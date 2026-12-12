@@ -5,22 +5,22 @@
 #include <vector>
 #include <cstdint>
 #include <atomic>
-#include "videodecoder_global.h"
+#include "videoprocessor_global.h"
 
 // 封装传递给 OpenGL 渲染的视频帧
-struct VIDEODECODER_API VideoFrame {
+struct VIDEOPROCESSOR_API VideoFrame {
     std::vector<uint8_t> rgbData;
     int width = 0;
     int height = 0;
     double pts = 0.0; // 当前帧的时间戳（秒）
 };
 
-class VIDEODECODER_API VideoDecoder : public QThread {
+class VIDEOPROCESSOR_API VideoProcessor : public QThread {
     Q_OBJECT
 
 public:
-    explicit VideoDecoder(QObject* parent = nullptr);
-    ~VideoDecoder() override;
+    explicit VideoProcessor(QObject* parent = nullptr);
+    ~VideoProcessor() override;
 
     // 对外接口
     void playFile(const QString& filePath);
@@ -32,15 +32,15 @@ public:
     // 随时获取当前视频总时长（秒）
     double getDuration() const { return m_durationSec.load(); }
 
-    // 【新增：帧复制推流接口】允许外部模块直接推入视频帧（内部深拷贝并发射渲染）
+    // 帧复制推流接口，允许外部模块直接推入视频帧（内部深拷贝并发射渲染）
     void pushVideoFrame(const VideoFrame& frame);
     void pushRgbData(const uint8_t* data, int size, int width, int height, double pts = 0.0);
 
 signals:
-    // 核心信号：每解出一帧，就将此帧抛给 UI 线程中的 OpenGL 进行渲染
+    // 每解出一帧，就将此帧抛给 UI 线程中的 OpenGL 进行渲染
     void frameReady(const VideoFrame& frame);
 
-    // 成功解析出媒体总时长时抛出（单位：秒）
+    // 成功解析出媒体总时长时抛出（秒）
     void sigDurationChanged(double totalSec);
 
 protected:
