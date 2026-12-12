@@ -10,12 +10,12 @@ extern "C" {
 }
 
 ImageFrame ImageProcessor::decode(const QString& filePath) {
-    ImageFrame result;                  // 返回结果对象
-    AVFormatContext* fmtCtx = nullptr;  // 解封装上下文
-    AVCodecContext* codecCtx = nullptr; // 解码器上下文
-    SwsContext* swsCtx = nullptr;       // 像素格式转换上下文
-    AVPacket* packet = nullptr;         // 压缩数据包
-    AVFrame* frame = nullptr;           // 解压后原始帧
+    ImageFrame result;                               // 返回结果对象
+    AVFormatContext* fmtCtx = nullptr;               // 解封装上下文
+    AVCodecContext* codecCtx = nullptr;              // 解码器上下文
+    SwsContext* swsCtx = nullptr;                    // 像素格式转换上下文
+    AVPacket* packet = nullptr;                      // 压缩数据包
+    AVFrame* frame = nullptr;                        // 解压后原始帧
 
     auto cleanup = qScopeGuard([&] {                 // 函数退出时自动按序释放所有已分配的 FFmpeg 资源
         if(frame) av_frame_free(&frame);             // 释放帧
@@ -30,10 +30,10 @@ ImageFrame ImageProcessor::decode(const QString& filePath) {
         return result;                                // 失败直接返回，qScopeGuard 会自动安全清理
     }
 
-    if (avformat_find_stream_info(fmtCtx, nullptr) < 0) return result; // 读取并探测流信息
+    if (avformat_find_stream_info(fmtCtx, nullptr) < 0) return result;                                     // 读取并探测流信息
 
     const AVCodec* codec = nullptr;
-    int streamIdx = av_find_best_stream(fmtCtx, AVMEDIA_TYPE_VIDEO, -1, -1, &codec, 0); // 自动查找图像流及解码器
+    int streamIdx = av_find_best_stream(fmtCtx, AVMEDIA_TYPE_VIDEO, -1, -1, &codec, 0);                    // 自动查找图像流及解码器
     if (streamIdx < 0 || !codec) return result;       // 未找到流或无可用解码器则返回
 
     codecCtx = avcodec_alloc_context3(codec);         // 分配解码器上下文
@@ -53,16 +53,16 @@ ImageFrame ImageProcessor::decode(const QString& filePath) {
                     result.height = frame->height;
                     result.data.resize(result.width * result.height * 4);
 
-                    swsCtx = sws_getContext(                                 // 转成标准 RGBA 格式供 OpenGL 上传
+                    swsCtx = sws_getContext(                                                               // 转成标准 RGBA 格式供 OpenGL 上传
                         result.width, result.height, (AVPixelFormat)frame->format,
                         result.width, result.height, AV_PIX_FMT_RGBA,
                         SWS_BILINEAR, nullptr, nullptr, nullptr
                     );
 
                     if (swsCtx) {
-                        uint8_t* dstData[4] = { result.data.data(), nullptr, nullptr, nullptr };
+                        unsigned char* dstData[4] = { result.data.data(), nullptr, nullptr, nullptr };
                         int dstLinesize[4] = { result.width * 4, 0, 0, 0 };
-                        sws_scale(swsCtx, (const uint8_t* const*)frame->data, frame->linesize, 0, result.height, dstData, dstLinesize); // 转为 RGBA
+                        sws_scale(swsCtx, frame->data, frame->linesize, 0, result.height, dstData, dstLinesize); // 转为 RGBA
                         
                         result.valid = true;
                         break;
@@ -70,8 +70,8 @@ ImageFrame ImageProcessor::decode(const QString& filePath) {
                 }
             }
         }
-        av_packet_unref(packet); // 重置数据包引用计数，准备下次读取
+        av_packet_unref(packet);                      // 重置数据包引用计数，准备下次读取
     }
 
-    return result; // 返回结果 (离开作用域自动执行 cleanup)
+    return result;                                    // 返回结果 (离开作用域自动执行 cleanup)
 }
