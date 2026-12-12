@@ -221,7 +221,7 @@ void Player::OnOpenBtnClickd() {
 
     // 调用独立解码模块解码图片
     ImageFrame frame = ImageProcessor::decode(filePath);
-    if (!frame.isValid) {
+    if (!frame.valid) {
         QMessageBox::warning(this, "错误", "FFmpeg 解码失败！");
         return;
     }
@@ -230,7 +230,7 @@ void Player::OnOpenBtnClickd() {
     ui.stackedWidget->setCurrentIndex(1); // 切到第2页（OpenGL 所在页）
 
     // 将解码出的数据喂给 OpenGL 进行着色器渲染！
-    ui.openGLWidget->renderFrame(frame.rgbData, frame.width, frame.height);
+    ui.openGLWidget->renderFrame(frame.data, frame.width, frame.height);
 }
 
 void Player::OnDrawerBtnClickd() {

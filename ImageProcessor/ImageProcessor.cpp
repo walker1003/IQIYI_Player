@@ -1,5 +1,6 @@
 #include "ImageProcessor.h"
 #include <QDebug>
+#include <QScopeGuard>
 
 extern "C" {
 #include <libavformat/avformat.h>
@@ -9,58 +10,40 @@ extern "C" {
 }
 
 ImageFrame ImageProcessor::decode(const QString& filePath) {
-    ImageFrame result;
-    AVFormatContext* fmtCtx = nullptr;
-    AVCodecContext* codecCtx = nullptr;
-    SwsContext* swsCtx = nullptr;
-    AVPacket* packet = nullptr;
-    AVFrame* frame = nullptr;
-    AVFrame* frameRGB = nullptr;
-    uint8_t* rgbBuffer = nullptr;
+    ImageFrame result;                  // 返回结果对象
+    AVFormatContext* fmtCtx = nullptr;  // 解封装上下文
+    AVCodecContext* codecCtx = nullptr; // 解码器上下文
+    SwsContext* swsCtx = nullptr;       // 像素格式转换上下文
+    AVPacket* packet = nullptr;         // 压缩数据包
+    AVFrame* frame = nullptr;           // 解压后原始帧
 
-    std::string pathStr = filePath.toStdString();
-    if (avformat_open_input(&fmtCtx, pathStr.c_str(), nullptr, nullptr) != 0) {
+    auto cleanup = qScopeGuard([&] {                 // 函数退出时自动按序释放所有已分配的 FFmpeg 资源
+        if(frame) av_frame_free(&frame);             // 释放帧
+        if(packet) av_packet_free(&packet);          // 释放数据包
+        if(swsCtx) sws_freeContext(swsCtx);          // 释放转换上下文
+        if(codecCtx) avcodec_free_context(&codecCtx);// 释放解码器上下文
+        if(fmtCtx) avformat_close_input(&fmtCtx);    // 关闭输入并释放解封装上下文
+    });
+
+    if (avformat_open_input(&fmtCtx, filePath.toUtf8().constData(), nullptr, nullptr) != 0) {
         qDebug() << "ImageProcessor: 打开文件失败:" << filePath;
-        return result;
+        return result;                                // 失败直接返回，qScopeGuard 会自动安全清理
     }
 
-    if (avformat_find_stream_info(fmtCtx, nullptr) < 0) {
-        avformat_close_input(&fmtCtx);
-        return result;
-    }
+    if (avformat_find_stream_info(fmtCtx, nullptr) < 0) return result; // 读取并探测流信息
 
-    // 寻找视频/图片流
-    int streamIdx = -1;
-    for (unsigned int i = 0; i < fmtCtx->nb_streams; ++i) {
-        if (fmtCtx->streams[i]->codecpar->codec_type == AVMEDIA_TYPE_VIDEO) {
-            streamIdx = i;
-            break;
-        }
-    }
+    const AVCodec* codec = nullptr;
+    int streamIdx = av_find_best_stream(fmtCtx, AVMEDIA_TYPE_VIDEO, -1, -1, &codec, 0); // 自动查找图像流及解码器
+    if (streamIdx < 0 || !codec) return result;       // 未找到流或无可用解码器则返回
 
-    if (streamIdx == -1) {
-        avformat_close_input(&fmtCtx);
-        return result;
-    }
+    codecCtx = avcodec_alloc_context3(codec);         // 分配解码器上下文
+    if (!codecCtx) return result;                     // 分配失败则返回
+    if (avcodec_parameters_to_context(codecCtx, fmtCtx->streams[streamIdx]->codecpar) < 0) return result; // 拷贝流参数
+    if (avcodec_open2(codecCtx, codec, nullptr) < 0) return result;                                       // 打开解码器
 
-    AVCodecParameters* codecPar = fmtCtx->streams[streamIdx]->codecpar;
-    const AVCodec* codec = avcodec_find_decoder(codecPar->codec_id);
-    if (!codec) {
-        avformat_close_input(&fmtCtx);
-        return result;
-    }
-
-    codecCtx = avcodec_alloc_context3(codec);
-    avcodec_parameters_to_context(codecCtx, codecPar);
-    if (avcodec_open2(codecCtx, codec, nullptr) < 0) {
-        avcodec_free_context(&codecCtx);
-        avformat_close_input(&fmtCtx);
-        return result;
-    }
-
-    packet = av_packet_alloc();
-    frame = av_frame_alloc();
-    frameRGB = av_frame_alloc();
+    packet = av_packet_alloc();                       // 分配压缩数据包内存
+    frame = av_frame_alloc();                         // 分配解码帧内存
+    if (!packet || !frame) return result;             // 内存分配校验
 
     while (av_read_frame(fmtCtx, packet) >= 0) {
         if (packet->stream_index == streamIdx) {
@@ -68,39 +51,27 @@ ImageFrame ImageProcessor::decode(const QString& filePath) {
                 if (avcodec_receive_frame(codecCtx, frame) == 0) {
                     result.width = frame->width;
                     result.height = frame->height;
+                    result.data.resize(result.width * result.height * 4);
 
-                    // 转成标准 RGB24 格式供 OpenGL 上传
-                    swsCtx = sws_getContext(
+                    swsCtx = sws_getContext(                                 // 转成标准 RGBA 格式供 OpenGL 上传
                         result.width, result.height, (AVPixelFormat)frame->format,
-                        result.width, result.height, AV_PIX_FMT_RGB24,
+                        result.width, result.height, AV_PIX_FMT_RGBA,
                         SWS_BILINEAR, nullptr, nullptr, nullptr
                     );
 
-                    int numBytes = av_image_get_buffer_size(AV_PIX_FMT_RGB24, result.width, result.height, 1);
-                    result.rgbData.resize(numBytes);
-
-                    av_image_fill_arrays(frameRGB->data, frameRGB->linesize, result.rgbData.data(),
-                        AV_PIX_FMT_RGB24, result.width, result.height, 1);
-
-                    sws_scale(swsCtx, (const uint8_t* const*)frame->data, frame->linesize,
-                        0, result.height, frameRGB->data, frameRGB->linesize);
-
-                    result.isValid = true;
-                    av_packet_unref(packet);
-                    break;
+                    if (swsCtx) {
+                        uint8_t* dstData[4] = { result.data.data(), nullptr, nullptr, nullptr };
+                        int dstLinesize[4] = { result.width * 4, 0, 0, 0 };
+                        sws_scale(swsCtx, (const uint8_t* const*)frame->data, frame->linesize, 0, result.height, dstData, dstLinesize); // 转为 RGBA
+                        
+                        result.valid = true;
+                        break;
+                    }
                 }
             }
         }
-        av_packet_unref(packet);
+        av_packet_unref(packet); // 重置数据包引用计数，准备下次读取
     }
 
-    // 释放 FFmpeg 结构
-    if (frameRGB) av_frame_free(&frameRGB);
-    if (frame) av_frame_free(&frame);
-    if (packet) av_packet_free(&packet);
-    if (swsCtx) sws_freeContext(swsCtx);
-    if (codecCtx) avcodec_free_context(&codecCtx);
-    if (fmtCtx) avformat_close_input(&fmtCtx);
-
-    return result;
+    return result; // 返回结果 (离开作用域自动执行 cleanup)
 }

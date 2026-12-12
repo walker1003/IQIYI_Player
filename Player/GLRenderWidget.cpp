@@ -112,8 +112,7 @@ void GLRenderWidget::paintGL() {
     if (m_hasNewFrame) {
         glBindTexture(GL_TEXTURE_2D, m_textureId);
         glPixelStorei(GL_UNPACK_ALIGNMENT, 1); // 1×Ö½Ú¶ÔÆë·ÀÖ¹»¨ÆÁ
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, m_videoWidth, m_videoHeight,
-            0, GL_RGB, GL_UNSIGNED_BYTE, m_currentFrameData.data());
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, m_videoWidth, m_videoHeight, 0, GL_RGBA, GL_UNSIGNED_BYTE, m_currentFrameData.data());
         m_hasNewFrame = false;
     }
 

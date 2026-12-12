@@ -1,22 +1,21 @@
 #pragma once
-#include <QString>
+
 #include <vector>
 #include <cstdint>
+#include <QString>
 #include "imageprocessor_global.h"
 
-// 封装解码后传给 OpenGL 的帧数据结构
-struct IMAGEPROCESSOR_API ImageFrame {
-    std::vector<uint8_t> rgbData;
-    int width = 0;
-    int height = 0;
-    bool isValid = false;
+struct ImageFrame {                                             // 纯数据帧结构体，完全不依赖 FFmpeg 头文件
+    std::vector<uint8_t> data;                                  // RGBA 像素数据缓冲区 (每像素 4 字节)
+    int width = 0;                                              // 图像宽度
+    int height = 0;                                             // 图像高度
+    bool valid = false;                                         // 解码结果是否有效
 };
 
 class IMAGEPROCESSOR_API ImageProcessor {
 public:
-    ImageProcessor() = default;
-    ~ImageProcessor() = default;
+    ImageProcessor() = default;                                 // 默认构造函数
+    ~ImageProcessor() = default;                                // 默认析构函数
 
-    // 输入路径，输出 RGB 像素
-    static ImageFrame decode(const QString& filePath);
+    static ImageFrame decode(const QString& filePath);          // 静态解码接口：输入路径，返回 RGBA 图像帧
 };
