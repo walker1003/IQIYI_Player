@@ -7,51 +7,46 @@
 #include <atomic>
 #include "audioprocessor_global.h"
 
-// 封装音频帧结构体（支持深拷贝与跨线程信号槽传递）
-struct AUDIOPROCESSOR_API AudioFrame {
-    std::vector<uint8_t> pcmData; // PCM 数据深拷贝缓存
-    int sampleRate = 44100;
-    int channels = 2;
-    double pts = 0.0;             // 时间戳（秒）
+struct AUDIOPROCESSOR_API AudioFrame {  // 音频帧结构体（支持深拷贝与跨线程信号槽传递）
+    std::vector<uint8_t> pcmData;       // PCM 原始音频数据缓存
+    int sampleRate = 44100;             // 采样率
+    int channels = 2;                   // 声道数
+    double pts = 0.0;                   // 时间戳（秒）
 };
 
 class AUDIOPROCESSOR_API AudioProcessor : public QThread {
     Q_OBJECT
 
 public:
-    explicit AudioProcessor(QObject* parent = nullptr);
-    ~AudioProcessor() override;
+    explicit AudioProcessor(QObject* parent = nullptr);     // 构造函数
+    ~AudioProcessor() override;                             // 析构函数
 
-    // 对外核心接口
-    void playFile(const QString& filePath);
-    void stop();
-    void seek(double targetSec);
+    void playFile(const QString& filePath);                 // 播放
+    void stop();                                            // 停止
+    void seek(double targetSec);                            // 进度跳转
 
-    // 外部可直接调用此接口推入 PCM 原始数据（内部进行帧复制/深拷贝）
-    void pushPcmData(const uint8_t* data, int len);
-    void pushAudioFrame(const AudioFrame& frame);
+    void pushPcmData(const uint8_t* data, int len);         // 推流接口：接收外部 PCM 字节流 (内部深拷贝入队)
+    void pushAudioFrame(const AudioFrame& frame);           // 推流接口：接收外部封装好的 AudioFrame 对象
 
-    // 拉取外部流（如 NDI）时，手动按指定采样率打开声卡准备播放
-    void startExternalAudio(int sampleRate, int channels);
+    void startExternalAudio(int sampleRate, int channels);  // 外部流模式 (如 NDI 拉流)：按指定采样率直接开启声卡
 
 signals:
-    // 解出音频帧后深拷贝发射出去（供外部模块/波形图/同步使用）
-    void frameReady(const AudioFrame& frame);
+    void frameReady(const AudioFrame& frame);               // 音频帧就绪信号 (发射深拷贝帧给外部模块/波形/推流)
 
 protected:
-    void run() override; // 后台解码工作线程
+    void run() override;                                    // 解码工作线程
 
 private:
-    static void audioCallback(void* userdata, unsigned char* stream, int len);
-    void readPcmData(unsigned char* stream, int len);
+    static void audioCallback(void* userdata, unsigned char* stream, int len);  // SDL 硬件拉取数据静态回调
+    void readPcmData(unsigned char* stream, int len);       // 从内部 PCM 队列读取数据填充至声卡流
 
 private:
-    QString m_filePath;
-    std::atomic<bool> m_stopFlag{ false };
+    QString m_filePath;                                     // 当前播放的文件路径
+    std::atomic<bool> m_stopFlag{ false };                  // 线程停止请求标志位
 
-    std::atomic<bool> m_seekReq{ false };
-    std::atomic<double> m_seekTargetSec{ 0.0 };
+    std::atomic<bool> m_seekReq{ false };                   // Seek 跳转请求标志位
+    std::atomic<double> m_seekTargetSec{ 0.0 };             // Seek 目标时间戳 (单位：秒)
 
     struct AudioDecoderPrivate;
-    AudioDecoderPrivate* d;
+    AudioDecoderPrivate* d;                                 // 私有实现指针
 };
