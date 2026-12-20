@@ -14,35 +14,27 @@ public:
     explicit NDIManager(QObject* parent = nullptr);
     ~NDIManager() override;
 
-    // 搜索局域网内可用的 NDI 源名称列表 (waitMs 为扫描等待毫秒数)
-    QStringList findSources(int waitMs = 1000);
+    QStringList findSources(int waitMs = 1000);                                                 // 扫描局域网内可用的 NDI 源名称列表 (waitMs 为扫描超时毫秒数)
 
-    //  NDI 推流 (Sender)
-    bool startSend(const QString& streamName = "IQIYI_Player_NDI");
-    void stopSend();
+    bool startSend(const QString& streamName = "IQIYI_Player_NDI");                             // 启动 NDI 推流发送器 (广播本机音视频流)
+    void stopSend();                                                                            // 停止 NDI 推流并释放发送器
 
-    // 推送一帧视频（接收播放器当前的 RGB24 数据）
-    void sendVideoFrame(const uint8_t* rgb24Data, int width, int height);
+    void sendVideoFrame(const uint8_t* rgb24Data, int width, int height);                       // 推送一帧视频 (接收播放器内部的 RGB24 数据并转 RGBA 发出)
+    void sendAudioFrame(const uint8_t* pcm16Data, int bytesSize, int sampleRate, int channels); // 推送一帧音频 (接收 16 位交错 PCM 数据)
 
-    // 推送一帧音频（接收播放器当前的 16位交错 PCM 数据）
-    void sendAudioFrame(const uint8_t* pcm16Data, int bytesSize, int sampleRate, int channels);
-
-    // NDI 拉流 (Receiver)
-    bool startReceive(const QString& sourceName);
-    void stopReceive();
+    bool startReceive(const QString& sourceName);                                               // 连接指定名称的 NDI 源并开启后台拉流线程
+    void stopReceive();                                                                         // 停止拉流线程并断开接收器连接
 
 signals:
-    // 拉取到视频帧时发出（已自动转为播放器所需的 RGB24）
-    void sigVideoReceived(std::vector<uint8_t> rgb24Data, int width, int height);
+    void sigVideoReceived(std::vector<uint8_t> rgb24Data, int width, int height);               // 拉流视频帧就绪信号(已自动剔除 Alpha 转为 RGB24)
+    void sigAudioReceived(std::vector<uint8_t> pcm16Data, int sampleRate, int channels);        // 拉流音频帧就绪信号 (已转为 16 位交错 PCM)
 
-    // 拉取到音频帧时发出（已自动转为 16位交错 PCM）
-    void sigAudioReceived(std::vector<uint8_t> pcm16Data, int sampleRate, int channels);
 
 protected:
-    void run() override; // 拉流工作线程
+    void run() override;                                                                        // 拉流工作线程入口：循环抓取网络音视频帧
 
 private:
-    std::atomic<bool> m_stopRecvFlag{ false };
+    std::atomic<bool> m_stopRecvFlag{ false };                                                  // 拉流线程停止请求标志位
     struct NDIManagerPrivate;
-    NDIManagerPrivate* d;
+    NDIManagerPrivate* d;                                                                       // 私有实现指针
 };

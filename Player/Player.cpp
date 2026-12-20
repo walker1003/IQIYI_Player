@@ -19,17 +19,16 @@ Player::Player(QWidget* parent) : QMainWindow(parent)
     connect(ui.btnDrawer, &QPushButton::clicked, this, &Player::OnDrawerBtnClickd);
 
     connect(ui.btnListAdd, &QPushButton::clicked, this, &Player::OnOpenFolderClicker);
-    connect(ui.sliderProgress, &PlayerSlider::sigProgressSeek, this, &Player::OnProgressSeek); // 监听用户点击进度条事件
+    connect(ui.sliderProgress, &PlayerSlider::sigProgressSeek, this, &Player::OnProgressSeek);                          // 监听用户点击进度条事件
 }
 
-Player::~Player()
-{
+Player::~Player() {
 
 }
 
 void Player::InitUI() {
     ui.widgetPlaylist->hide();
-    setWindowFlags(Qt::FramelessWindowHint | Qt::WindowMinMaxButtonsHint); // 去掉原生边框
+    setWindowFlags(Qt::FramelessWindowHint | Qt::WindowMinMaxButtonsHint);                                              // 去掉原生边框
 
     QPixmap pix(":/IQIYI_Player/Icons/folder.png");
     QSize targetSize(400, 320);
@@ -43,50 +42,38 @@ void Player::InitUI() {
     ui.treeWidgetPlaylist->setIndentation(18);
     ui.treeWidgetPlaylist->setFocusPolicy(Qt::NoFocus);
 
-    // 在 Player 构造函数 / InitUI() 中初始化
-    m_ndiManager = new NDIManager(this);
+    m_ndiManager = new NDIManager(this);                                                                                // 在 Player 构造函数 / InitUI() 中初始化
     m_ndiManager->startSend("IQIYI_Player_Live");
 
-    // 1. 初始化播放器
-    m_audioProcessor = new AudioProcessor(this);
-
+    m_audioProcessor = new AudioProcessor(this);                                                                        // 初始化播放器
     connect(m_audioProcessor, &AudioProcessor::frameReady, this, [this](const AudioFrame& frame) {
-        // 如果开启了 NDI 推流，顺便将声音推送到局域网！
-        m_ndiManager->sendAudioFrame(frame.pcmData.data(), (int)frame.pcmData.size(), frame.sampleRate, frame.channels);
-        });
+        m_ndiManager->sendAudioFrame(frame.pcmData.data(), (int)frame.pcmData.size(), frame.sampleRate, frame.channels); // 如果开启了 NDI 推流，顺便将声音推送到局域网！
+     });
 
-    // 2. 双击播放列表里的文件（无论是 MP3 还是带有音频的 MP4 视频）
-    connect(ui.treeWidgetPlaylist, &QTreeWidget::itemDoubleClicked, this, [this](QTreeWidgetItem* item, int column) {
+    
+    connect(ui.treeWidgetPlaylist, &QTreeWidget::itemDoubleClicked, this, [this](QTreeWidgetItem* item, int column) {   // 双击播放列表里的文件（无论是 MP3 还是带有音频的 MP4 视频）
         QString filePath = item->data(0, Qt::UserRole).toString();
         if (!filePath.isEmpty()) {
             OnPlayMediaFile(filePath);
         }
-        });
+    });
 
     m_videoProcessor = new VideoProcessor(this);
-
-    // 接收视频总时长信号，初始化进度条最大值与剩余时间初值
-    connect(m_videoProcessor, &VideoProcessor::sigDurationChanged, this, [this](double totalSec) {
+    connect(m_videoProcessor, &VideoProcessor::sigDurationChanged, this, [this](double totalSec) {                      // 接收视频总时长信号，初始化进度条最大值与剩余时间初值
         m_totalDurationSec = totalSec;
         ui.sliderProgress->setRange(0, static_cast<int>(totalSec));
         ui.lblTime->setText(formatRemainingTime(0.0, m_totalDurationSec));
     });
 
-    // 核心信号槽：VideoProcessor 解出一帧，送 OpenGL 绘制，并实时刷新剩余时间与进度条
-    connect(m_videoProcessor, &VideoProcessor::frameReady, this, [this](const VideoFrame& frame) {
-        // 渲染画面
-        ui.openGLWidget->renderFrame(frame.rgbData, frame.width, frame.height);
+    connect(m_videoProcessor, &VideoProcessor::frameReady, this, [this](const VideoFrame& frame) {                      // 核心信号槽：VideoProcessor 解出一帧，送 OpenGL 绘制，并实时刷新剩余时间与进度条
+        ui.openGLWidget->renderFrame(frame.rgbData, frame.width, frame.height);                                         // 渲染画面
+        ui.lblTime->setText(formatRemainingTime(frame.pts, m_totalDurationSec));                                        // 刷新倒计时剩余时间
 
-        // 刷新倒计时剩余时间
-        ui.lblTime->setText(formatRemainingTime(frame.pts, m_totalDurationSec));
-
-        // 用户未拖拽进度条时，正常推进滑块位置
-        if (!ui.sliderProgress->isSliderDown()) {
+        if (!ui.sliderProgress->isSliderDown()) {                                                                       // 用户未拖拽进度条时，正常推进滑块位置
             ui.sliderProgress->setValue(static_cast<int>(frame.pts));
         }
 
-        // 如果开启了 NDI 推流，将画面推送到局域网
-        m_ndiManager->sendVideoFrame(frame.rgbData.data(), frame.width, frame.height);
+        m_ndiManager->sendVideoFrame(frame.rgbData.data(), frame.width, frame.height);                                  // 如果开启了 NDI 推流，将画面推送到局域网
     });
     
     /*
@@ -109,8 +96,8 @@ void Player::InitUI() {
     */
 }
 
-// 只计算并格式化剩余时间函数
-QString Player::formatRemainingTime(double currentSec, double totalSec) {
+
+QString Player::formatRemainingTime(double currentSec, double totalSec) {                                               // 只计算并格式化剩余时间函数
     if (totalSec <= 0.0) {
         return "-00:00";
     }
@@ -178,7 +165,7 @@ void Player::AddFolderToPlaylist(const QString& folderPath) {
     ui.stackedWidget_2->setCurrentIndex(1);
 }
 
-void Player::mousePressEvent(QMouseEvent* event) { // 实现拖动标题栏移动窗口
+void Player::mousePressEvent(QMouseEvent* event) {                                                                      // 实现拖动标题栏移动窗口
     if (event->button() == Qt::LeftButton) {
         m_dragPos = event->globalPosition().toPoint() - frameGeometry().topLeft();
         event->accept();
@@ -219,27 +206,21 @@ void Player::OnOpenBtnClickd() {
     );
     if (filePath.isEmpty()) return;
 
-    // 调用独立解码模块解码图片
-    ImageFrame frame = ImageProcessor::decode(filePath);
+    ImageFrame frame = ImageProcessor::decode(filePath);                                                                // 调用独立解码模块解码图片
     if (!frame.valid) {
         QMessageBox::warning(this, "错误", "FFmpeg 解码失败！");
         return;
     }
 
-    // 切走欢迎页，显示 OpenGL 渲染页
-    ui.stackedWidget->setCurrentIndex(1); // 切到第2页（OpenGL 所在页）
-
-    // 将解码出的数据喂给 OpenGL 进行着色器渲染！
-    ui.openGLWidget->renderFrame(frame.data, frame.width, frame.height);
+    ui.stackedWidget->setCurrentIndex(1);                                                                               // 切走欢迎页，显示 OpenGL 渲染页
+    ui.openGLWidget->renderFrame(frame.data, frame.width, frame.height);                                                // 将解码出的数据喂给 OpenGL 进行着色器渲染！
 }
 
 void Player::OnDrawerBtnClickd() {
-    // 获取当前显示状态并取反切换
-    bool isVisible = ui.widgetPlaylist->isVisible();
+    bool isVisible = ui.widgetPlaylist->isVisible();                                                                    // 获取当前显示状态并取反切换
     ui.widgetPlaylist->setVisible(!isVisible);
 
-    // 动态切换 SVG 图标
-    if (!isVisible) {
+    if (!isVisible) {                                                                                                   // 动态切换 SVG 图标
         ui.btnDrawer->setIcon(QIcon(":/IQIYI_Player/Icons/drawer_right.svg"));
     }
     else {
@@ -248,8 +229,7 @@ void Player::OnDrawerBtnClickd() {
 }
 
 void Player::OnOpenFolderClicker() {
-    QString folderPath = QFileDialog::getExistingDirectory(this, "选择包含媒体文件的文件夹", QString(),
-        QFileDialog::ShowDirsOnly | QFileDialog::DontResolveSymlinks);
+    QString folderPath = QFileDialog::getExistingDirectory(this, "选择包含媒体文件的文件夹", QString(), QFileDialog::ShowDirsOnly | QFileDialog::DontResolveSymlinks);
 
     if (!folderPath.isEmpty()) {
         AddFolderToPlaylist(folderPath);
@@ -258,35 +238,23 @@ void Player::OnOpenFolderClicker() {
 
 void Player::OnPlayMediaFile(const QString& filePath) {
     if (filePath.isEmpty()) return;
+    ui.stackedWidget->setCurrentIndex(1);                                                                               // 切换到第 1 页（OpenGL 视频黑屏区）
 
-    // 切换到第 1 页（OpenGL 视频黑屏区）
-    ui.stackedWidget->setCurrentIndex(1);
-
-    // 将底部的播放按钮图标切为暂停图标（⏸）
-    // ui.btnPlay->setIcon(...);
-
-    // 同时启动音频播放与视频播放！
-    m_audioProcessor->playFile(filePath);
+    m_audioProcessor->playFile(filePath);                                                                               // 同时启动音频播放与视频播放！
     m_videoProcessor->playFile(filePath);
-
     qDebug() << "正在播放音视频:" << filePath;
 }
 
 void Player::OnProgressSeek(int targetSec) {
     double sec = (double)targetSec;
-
-    // 音频跳转
-    if (m_audioProcessor) {
+    if (m_audioProcessor) {                                                                                             // 音频跳转
         m_audioProcessor->seek(sec);
     }
 
-    // 视频同时跳转
-    if (m_videoProcessor) {
+    if (m_videoProcessor) {                                                                                             // 视频同时跳转
         m_videoProcessor->seek(sec);
     }
 
-    // Seek 触发瞬间立刻刷新剩余时间，避免界面显示卡顿
-    ui.lblTime->setText(formatRemainingTime(sec, m_totalDurationSec));
-
+    ui.lblTime->setText(formatRemainingTime(sec, m_totalDurationSec));                                                  // Seek 触发瞬间立刻刷新剩余时间，避免界面显示卡顿
     qDebug() << "音视频同时跳转到:" << sec << "秒";
 }

@@ -52,8 +52,7 @@ private:
     AudioProcessor* m_audioProcessor = nullptr;
     VideoProcessor* m_videoProcessor = nullptr;
 
-    // 【新增】保存当前媒体的总时长（秒）
-    double m_totalDurationSec = 0.0;
+    double m_totalDurationSec = 0.0;                                // 保存当前媒体的总时长（秒）
 
     NDIManager* m_ndiManager = nullptr;
 };
