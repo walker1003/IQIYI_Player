@@ -1,52 +1,58 @@
 #pragma once
 
-#include <QThread>
-#include <QString>
-#include <vector>
-#include <cstdint>
-#include <atomic>
-#include "videoprocessor_global.h"
+#include <QObject>                                              // Qt 对象基类 (支持信号槽)
+#include <QString>                                              // Qt 字符串类
+#include <vector>                                               // 标准动态数组
+#include <cstdint>                                              // 标准定长整型
+#include "videoprocessor_global.h"                              // 动态库导入导出宏定义
 
-struct VIDEOPROCESSOR_API VideoFrame {              // 封装传递给 OpenGL 渲染的视频帧
-    std::vector<uint8_t> rgbData;
-    int width = 0;
-    int height = 0;
-    double pts = 0.0;                               // 当前帧显示时间戳 (秒)
+struct VideoFrame {                                             // 视频帧结构体 (避免导出宏引起的 C4251 警告)
+    std::vector<uint8_t> rgbaData;                              // RGBA 像素数据缓冲区 (每像素 4 字节，直接对齐 GL_RGBA)
+    int width = 0;                                              // 视频宽度
+    int height = 0;                                             // 视频高度
+    double pts = 0.0;                                           // 显示时间戳 (单位：秒)
 };
 
-class VIDEOPROCESSOR_API VideoProcessor : public QThread {
+struct VideoAudioFrame {                                        // 视频伴音帧结构体 (命名区分于 AudioProcessor::AudioFrame 防重定义)
+    std::vector<uint8_t> pcmData;                               // S16 交错 PCM 音频数据
+    int sampleRate = 44100;                                     // 采样率 (44.1kHz)
+    int channels = 2;                                           // 声道数 (双声道立体声)
+    double pts = 0.0;                                           // 显示时间戳 (单位：秒)
+};
+
+class VIDEOPROCESSOR_API VideoProcessor : public QObject {      // 自包含视频播放引擎：双流解封装 + 双队列解码 + 推流与音画同步
     Q_OBJECT
 
 public:
-    explicit VideoProcessor(QObject* parent = nullptr);
-    ~VideoProcessor() override;
+    explicit VideoProcessor(QObject* parent = nullptr);         // 构造函数
+    ~VideoProcessor() override;                                 // 析构函数
 
-    void playFile(const QString& filePath);
-    void stop();
+    void playFile(const QString& filePath);                     // 播放视频文件 (自动兼顾有音频与无音频视频)
+    void stop();                                                // 停止播放并清理全线程与声卡
+    void seek(double targetSec);                                // 跳转到指定秒数 (音视频同时精确跳转对齐)
+    void setPaused(bool paused);                                // 暂停或恢复播放 (同步冻结声卡、渲染与推流信号)
 
-    void seek(double targetSec);                    // 跳转到指定秒数
+    double getDuration() const;                                 // 获取当前视频总时长 (单位：秒)
 
-    double getDuration() const { return m_durationSec.load(); }
-
-    void pushVideoFrame(const VideoFrame& frame);   // 接收外部封装好的 VideoFrame 对象
-    void pushRgbData(const uint8_t* data, int size, int width, int height, double pts = 0.0);   // 接收外部 RGB24 原始字节流
+    void pushRgbaData(const uint8_t* data, int size, int width, int height, double pts = 0.0); // 预留外部推流上屏接口
 
 signals:
-    void frameReady(const VideoFrame& frame);       // 帧就绪信号：抛出深拷贝后的视频帧给 UI 线程 OpenGL 渲染
-
-    void sigDurationChanged(double totalSec);
-
-protected:
-    void run() override;                            // 负责 FFmpeg 解封装、软解码与转 RGB
+    void frameReady(const VideoFrame& frame);                   // 视频帧就绪信号 (供 OpenGL 渲染及 NDI/RTSP/RTMP 视频推流)
+    void audioFrameReady(const VideoAudioFrame& frame);         // 【新增】音频帧就绪信号 (按播放节拍抛出，供 NDI/RTSP/RTMP 音频推流)
+    void sigDurationChanged(double totalSec);                   // 成功解析出媒体总时长信号 (单位：秒)
+    void sigVideoFinished();                                    // 视频全部播放结束信号
 
 private:
-    QString m_filePath;
-    std::atomic<bool> m_stopFlag{ false };          // 线程停止请求标志位
+    void demuxLoop();                                           // 线程 1：解封装线程 (分发音视频压缩包)
+    void audioDecodeLoop();                                     // 线程 2：音频解码线程 (转 S16 PCM 送入 audioFrameQueue)
+    void audioOutputLoop();                                     // 线程 3：【新增】音频输出线程 (匀速喂声卡并按节拍发射 audioFrameReady)
+    void videoDecodeLoop();                                     // 线程 4：视频解码线程 (转 RGBA 送入 videoFrameQueue)
+    void videoRenderLoop();                                     // 线程 5：视频渲染线程 (按时钟同步后发射 frameReady)
 
-    std::atomic<bool> m_seekReq{ false };           // Seek 跳转请求标志位
-    std::atomic<double> m_seekTargetSec{ 0.0 };     // Seek 目标时间戳 (单位：秒)
-    std::atomic<double> m_durationSec{ 0.0 };
+    static void sdlAudioCallback(void* userdata, unsigned char* stream, int len); // SDL 声卡硬件拉取静态回调
+    void fillAudioStream(unsigned char* stream, int len);       // 从浅水位 PCM 缓冲拷贝数据至声卡并更新硬件时钟
 
-    struct VideoDecoderPrivate;
-    VideoDecoderPrivate* d;                         // 私有实现指针
+private:
+    struct VideoProcessorPrivate;                               // PIMPL 前置声明：向外部头文件彻底隐藏 FFmpeg 与 SDL 依赖
+    VideoProcessorPrivate* d;                                   // 私有实现指针
 };

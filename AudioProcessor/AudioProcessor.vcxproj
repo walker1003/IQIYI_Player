@@ -113,6 +113,7 @@
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClCompile Include="PacketQueue.cpp" />
     <QtMoc Include="AudioProcessor.h" />
     <ClCompile Include="AudioProcessor.cpp">
       <DynamicSource Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">input</DynamicSource>
@@ -123,6 +124,8 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="audioprocessor_global.h" />
+    <ClInclude Include="FrameQueue.h" />
+    <ClInclude Include="PacketQueue.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Condition="Exists('$(QtMsBuild)\qt.targets')">

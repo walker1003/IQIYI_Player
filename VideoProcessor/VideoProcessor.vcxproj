@@ -114,9 +114,12 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <QtMoc Include="VideoProcessor.h" />
+    <ClCompile Include="PacketQueue.cpp" />
     <ClCompile Include="VideoProcessor.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="FrameQueue.h" />
+    <ClInclude Include="PacketQueue.h" />
     <ClInclude Include="videoprocessor_global.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />

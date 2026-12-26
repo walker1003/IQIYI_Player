@@ -51,7 +51,7 @@ ImageFrame ImageProcessor::decode(const QString& filePath) {
                 if (avcodec_receive_frame(codecCtx, frame) == 0) {
                     result.width = frame->width;
                     result.height = frame->height;
-                    result.data.resize(result.width * result.height * 4);
+                    result.rgbaData.resize(result.width * result.height * 4);
 
                     swsCtx = sws_getContext(                                                               // 转成标准 RGBA 格式供 OpenGL 上传
                         result.width, result.height, (AVPixelFormat)frame->format,
@@ -60,11 +60,11 @@ ImageFrame ImageProcessor::decode(const QString& filePath) {
                     );
 
                     if (swsCtx) {
-                        unsigned char* dstData[4] = { result.data.data(), nullptr, nullptr, nullptr };
+                        unsigned char* dstData[4] = { result.rgbaData.data(), nullptr, nullptr, nullptr };
                         int dstLinesize[4] = { result.width * 4, 0, 0, 0 };
                         sws_scale(swsCtx, frame->data, frame->linesize, 0, result.height, dstData, dstLinesize); // 转为 RGBA
                         
-                        result.valid = true;
+                        result.isValid = true;
                         break;
                     }
                 }

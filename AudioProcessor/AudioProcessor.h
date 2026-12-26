@@ -1,52 +1,51 @@
 #pragma once
 
-#include <QThread>
-#include <QString>
-#include <vector>
-#include <cstdint>
-#include <atomic>
-#include "audioprocessor_global.h"
+#include <QObject>                                              // Qt 对象基类 (支持信号槽)
+#include <QString>                                              // Qt 字符串类
+#include <vector>                                               // 标准动态数组
+#include <cstdint>                                              // 标准定长整型
+#include "audioprocessor_global.h"                              // 动态库导入导出宏定义
 
-struct AUDIOPROCESSOR_API AudioFrame {  // 音频帧结构体（支持深拷贝与跨线程信号槽传递）
-    std::vector<uint8_t> pcmData;       // PCM 原始音频数据缓存
-    int sampleRate = 44100;             // 采样率
-    int channels = 2;                   // 声道数
-    double pts = 0.0;                   // 时间戳（秒）
+struct AudioFrame {                                             // 纯数据音频帧结构体 (无需导出宏，避免 C4251 警告)
+    std::vector<uint8_t> pcmData;                               // PCM 原始音频数据缓存 (S16 交错格式)
+    int sampleRate = 44100;                                     // 采样率 (默认 44.1kHz)
+    int channels = 2;                                           // 声道数 (默认双声道立体声)
+    double pts = 0.0;                                           // 当前音频帧时间戳 (单位：秒)
 };
 
-class AUDIOPROCESSOR_API AudioProcessor : public QThread {
+class AUDIOPROCESSOR_API AudioProcessor : public QObject {      // 纯音频播放引擎：解封装 + PacketQueue + FrameQueue + SDL 输出
     Q_OBJECT
 
 public:
-    explicit AudioProcessor(QObject* parent = nullptr);     // 构造函数
-    ~AudioProcessor() override;                             // 析构函数
+    explicit AudioProcessor(QObject* parent = nullptr);         // 构造函数 (按子系统初始化 SDL 音频)
+    ~AudioProcessor() override;                                 // 析构函数 (安全停止线程并释放资源)
 
-    void playFile(const QString& filePath);                 // 播放
-    void stop();                                            // 停止
-    void seek(double targetSec);                            // 进度跳转
+    void playFile(const QString& filePath);                     // 播放指定本地音频文件 (如 mp3/wav/flac)
+    void stop();                                                // 停止播放并关闭声卡与内部线程
+    void seek(double targetSec);                                // 跳转到指定秒数 (清空双队列并精确重对齐)
+    void setPaused(bool paused);                                // 暂停或恢复音频播放
 
-    void pushPcmData(const uint8_t* data, int len);         // 推流接口：接收外部 PCM 字节流 (内部深拷贝入队)
-    void pushAudioFrame(const AudioFrame& frame);           // 推流接口：接收外部封装好的 AudioFrame 对象
+    double getDuration() const;                                 // 获取当前音频总时长 (单位：秒)
 
-    void startExternalAudio(int sampleRate, int channels);  // 外部流模式 (如 NDI 拉流)：按指定采样率直接开启声卡
+    void startExternalAudio(int sampleRate, int channels);      // 外部流模式 (如 NDI 拉流)：按指定采样率直接开启声卡
+    void pushPcmData(const uint8_t* data, int len);             // 外部推流接口：接收 PCM 字节流 (内部深拷贝送入 SDL 播放)
+    void pushAudioFrame(const AudioFrame& frame);               // 外部推流接口：接收封装好的 AudioFrame 对象
 
 signals:
-    void frameReady(const AudioFrame& frame);               // 音频帧就绪信号 (发射深拷贝帧给外部模块/波形/推流)
-
-protected:
-    void run() override;                                    // 解码工作线程
-
-private:
-    static void audioCallback(void* userdata, unsigned char* stream, int len);  // SDL 硬件拉取数据静态回调
-    void readPcmData(unsigned char* stream, int len);       // 从内部 PCM 队列读取数据填充至声卡流
+    void frameReady(const AudioFrame& frame);                   // 音频帧就绪信号 (按播放节奏抛出，供 NDI 推流或波形图使用)
+    void sigDurationChanged(double totalSec);                   // 成功解析出音频总时长信号 (单位：秒)
+    void sigPositionChanged(double currentSec);                 // 当前实时播放进度信号 (单位：秒，用于更新纯音频进度条/倒计时)
+    void sigAudioFinished();                                    // 音频全部播放完毕信号
 
 private:
-    QString m_filePath;                                     // 当前播放的文件路径
-    std::atomic<bool> m_stopFlag{ false };                  // 线程停止请求标志位
+    void demuxLoop();                                           // 线程 1：解封装线程，读取音频包送入 PacketQueue
+    void decodeLoop();                                          // 线程 2：解码线程，重采样转为 S16 PCM 送入 FrameQueue
+    void outputLoop();                                          // 线程 3：输出线程，从 FrameQueue 取出帧发射信号并喂给 SDL
 
-    std::atomic<bool> m_seekReq{ false };                   // Seek 跳转请求标志位
-    std::atomic<double> m_seekTargetSec{ 0.0 };             // Seek 目标时间戳 (单位：秒)
+    static void sdlAudioCallback(void* userdata, unsigned char* stream, int len); // SDL 硬件拉取静态回调
+    void fillAudioStream(unsigned char* stream, int len);       // 从 PCM 缓冲拷贝数据至声卡并计算实时播放时钟
 
-    struct AudioDecoderPrivate;
-    AudioDecoderPrivate* d;                                 // 私有实现指针
+private:
+    struct AudioProcessorPrivate;                               // PIMPL 前置声明：向外部头文件彻底隐藏 FFmpeg 与 SDL 依赖
+    AudioProcessorPrivate* d;                                   // 私有实现指针
 };

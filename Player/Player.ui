@@ -6,8 +6,8 @@
    <rect>
     <x>0</x>
     <y>0</y>
-    <width>1323</width>
-    <height>727</height>
+    <width>1318</width>
+    <height>749</height>
    </rect>
   </property>
   <property name="windowTitle">
@@ -330,13 +330,13 @@ QSlider#sliderProgress:hover::handle:horizontal {
       <property name="minimumSize">
        <size>
         <width>0</width>
-        <height>36</height>
+        <height>50</height>
        </size>
       </property>
       <property name="maximumSize">
        <size>
         <width>16777215</width>
-        <height>36</height>
+        <height>50</height>
        </size>
       </property>
       <layout class="QHBoxLayout" name="horizontalLayout">
@@ -694,6 +694,21 @@ QSlider#sliderProgress:hover::handle:horizontal {
       </widget>
       <widget class="QWidget" name="page_2">
        <layout class="QGridLayout" name="gridLayout_2">
+        <property name="leftMargin">
+         <number>0</number>
+        </property>
+        <property name="topMargin">
+         <number>0</number>
+        </property>
+        <property name="rightMargin">
+         <number>0</number>
+        </property>
+        <property name="bottomMargin">
+         <number>0</number>
+        </property>
+        <property name="spacing">
+         <number>0</number>
+        </property>
         <item row="0" column="0">
          <widget class="GLRenderWidget" name="openGLWidget" native="true"/>
         </item>
@@ -1010,8 +1025,11 @@ QSlider#sliderProgress:hover::handle:horizontal {
          </property>
          <item>
           <widget class="PlayerSlider" name="sliderProgress">
+           <property name="maximum">
+            <number>86400</number>
+           </property>
            <property name="value">
-            <number>19</number>
+            <number>0</number>
            </property>
            <property name="orientation">
             <enum>Qt::Orientation::Horizontal</enum>
@@ -1021,7 +1039,7 @@ QSlider#sliderProgress:hover::handle:horizontal {
          <item>
           <widget class="QLabel" name="lblTime">
            <property name="text">
-            <string>00:19</string>
+            <string>00:00</string>
            </property>
            <property name="alignment">
             <set>Qt::AlignmentFlag::AlignCenter</set>
